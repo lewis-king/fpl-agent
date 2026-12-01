@@ -63,11 +63,33 @@ def active_chip_from_snapshot(raw_chips: Any) -> ChipType | None:
     ] if isinstance(raw_chips, list) else []
     if not active:
         return None
-    if active != [ChipType.WILDCARD]:
+    if len(active) != 1 or active[0] not in {ChipType.WILDCARD, ChipType.FREE_HIT}:
         raise ManagerStateInputError(
-            "only an active Wildcard is supported; cancel the active chip or wait for the deadline"
+            "only an active Wildcard or Free Hit is supported; cancel the active chip or "
+            "wait for the deadline"
         )
-    return ChipType.WILDCARD
+    return active[0]
+
+
+def before_free_hit(
+    snapshot: Mapping[str, Any], earlier: Sequence[Mapping[str, Any]]
+) -> Mapping[str, Any]:
+    """The snapshot to plan from when a Free Hit is active.
+
+    An active Free Hit shows its one-week squad, but the plan starts from the
+    squad that returns after the deadline. That squad is the newest of the
+    ``earlier`` snapshots (newest first) taken before the chip was activated;
+    chip states still come from ``snapshot``.
+    """
+    if active_chip_from_snapshot(snapshot.get("chips")) != ChipType.FREE_HIT:
+        return snapshot
+    for candidate in earlier:
+        if active_chip_from_snapshot(candidate.get("chips")) is None:
+            return {**candidate, "chips": snapshot["chips"]}
+    raise ManagerStateInputError(
+        "a Free Hit is active and no squad sync from before it was activated exists for "
+        "this Gameweek"
+    )
 
 
 def _chip_inventory(raw_chips: Any, event: int) -> tuple[ChipSlot, ...]:
@@ -98,7 +120,7 @@ def _chip_inventory(raw_chips: Any, event: int) -> tuple[ChipSlot, ...]:
             continue
         raw_status = raw.get("status_for_entry") or raw.get("status")
         if active and (chip == active or not raw.get("played_by_entry")):
-            # The active Wildcard is spent at this deadline, so it is planned as
+            # The active chip is spent at this deadline, so it is planned as
             # played now. FPL marks the unplayed chips unavailable only for this
             # week (one chip per Gameweek); they are held for later weeks.
             status = ChipStatus.AVAILABLE

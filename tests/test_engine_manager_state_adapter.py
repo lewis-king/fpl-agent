@@ -6,6 +6,7 @@ import pytest
 
 from fplagent_engine.manager_state_adapter import (
     ManagerStateInputError,
+    before_free_hit,
     manager_state_from_snapshot,
     player_catalog_from_rows,
 )
@@ -232,3 +233,36 @@ def test_other_active_chips_fail_closed() -> None:
     snapshot["chips"][2]["status_for_entry"] = "active"
     with pytest.raises(ManagerStateInputError, match="only an active Wildcard"):
         manager_state_from_snapshot(snapshot, event=2, player_catalog=_catalog(), rules=_rules())
+
+
+def _free_hit_chips(status: str) -> list[dict]:
+    return [
+        {"name": "freehit", "start_event": 2, "status_for_entry": status, "played_by_entry": []},
+        *(
+            {"name": name, "start_event": 1, "status_for_entry": "unavailable",
+             "played_by_entry": []}
+            for name in ("wildcard", "bboost", "3xc")
+        ),
+    ]
+
+
+def test_active_free_hit_plans_from_the_squad_held_before_it() -> None:
+    before = _snapshot()
+    active = deepcopy(before)
+    active["chips"] = _free_hit_chips("active")
+    active["bank"] = 0
+    still_active = deepcopy(active)
+
+    base = before_free_hit(active, [still_active, before])
+    state = manager_state_from_snapshot(base, event=2, player_catalog=_catalog(), rules=_rules())
+
+    assert state.bank == 250
+    assert state.active_chip == ChipType.FREE_HIT
+    assert all(slot.status == ChipStatus.AVAILABLE for slot in state.chips if slot.half == 1)
+
+
+def test_active_free_hit_without_an_earlier_sync_fails_closed() -> None:
+    active = _snapshot()
+    active["chips"] = _free_hit_chips("active")
+    with pytest.raises(ManagerStateInputError, match="no squad sync from before"):
+        before_free_hit(active, [])

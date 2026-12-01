@@ -21,6 +21,7 @@ from fplagent_data.paths import DATA, MANIFESTS
 
 from .manager_state_adapter import (
     ManagerStateInputError,
+    before_free_hit,
     manager_state_from_snapshot,
     player_catalog_from_rows,
 )
@@ -255,6 +256,25 @@ def _generation_id(
     return hashlib.sha256(source.encode("utf-8")).hexdigest()[:24]
 
 
+def _earlier_snapshots(snapshot_dir: Path, *, not_before: datetime | None) -> list[dict[str, Any]]:
+    """This manager's earlier snapshots for the same Gameweek, newest first."""
+    found = []
+    for path in sorted(snapshot_dir.parent.glob("*/manager-state.json"), reverse=True):
+        if path.parent.name >= snapshot_dir.name:
+            continue
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            observed = _aware_snapshot_time(
+                str(payload["observed_at"]), field="manager snapshot observed_at"
+            )
+        except (OSError, KeyError, ValueError, json.JSONDecodeError):
+            continue
+        if not_before is not None and observed < not_before:
+            break
+        found.append(payload)
+    return found
+
+
 def derive_latest_manager_state(
     entry_id: int,
     event: int,
@@ -329,7 +349,10 @@ def derive_latest_manager_state(
     loaded_rules = rules or load_rules()
     try:
         state = manager_state_from_snapshot(
-            snapshot,
+            before_free_hit(
+                snapshot,
+                _earlier_snapshots(snapshot_dir, not_before=minimum_observed),
+            ),
             event=event,
             player_catalog=player_catalog_from_rows(table.to_pylist(), event=event),
             rules=loaded_rules,

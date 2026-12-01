@@ -563,9 +563,12 @@ def _chip_calendar_stage(
     """Date the Bench Boost, Triple Captain and Free Hit on the chosen season path."""
     from .wildcard_timing import compare_frozen, rollout, team_chip_gains
 
-    chips = [c for c in _CALENDAR_CHIPS if c in held]
+    # A chip already active takes this week: it is not dated again, and no
+    # other chip can be played alongside it.
+    chips = [c for c in _CALENDAR_CHIPS if c in held and c != state.active_chip]
     if not chips:
         return None
+    held = set(chips)
     event = state.event
     bb, tc, fh = ChipType.BENCH_BOOST, ChipType.TRIPLE_CAPTAIN, ChipType.FREE_HIT
     base_plan, ledger = base_path["plan"], base_path["ledger"]
@@ -634,6 +637,9 @@ def _chip_calendar_stage(
                     "bench_boost_gain_unprepared": gains[bb.value][week],
                 })
                 gains[bb.value][week] = max(gains[bb.value][week], value)
+    if state.active_chip is not None:
+        for weeks in gains.values():
+            weeks.pop(event, None)
     verdict = calendar_verdict(gains, event=event, next_gap_days=next_gap_days)
     return {
         "base_group": base_path["group"],

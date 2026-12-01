@@ -1,14 +1,14 @@
 # Prospective season decision scoreboard
 
-Generated: 2026-11-12T10:50:46.638723+00:00
+Generated: 2026-12-01T11:23:26.852420+00:00
 
-Status: **ready_diagnostic** · finalized events: **10**
+Status: **ready_diagnostic** · finalized events: **11**
 
 This board scores only immutable pre-deadline decisions against final, data-checked official outcomes. It cannot promote a model automatically.
 
-- Total delta to frozen reference: +22.0
-- Total regret to best considered action: 52.0
-- Mean action regret: 5.200
+- Total delta to frozen reference: +17.0
+- Total regret to best considered action: 67.0
+- Mean action regret: 6.091
 
 | GW | Selected | Rank | Δ reference | Action regret | XI upper bound | Captain |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: |
@@ -22,3 +22,4 @@ This board scores only immutable pre-deadline decisions against final, data-chec
 | 8 | A-ba2087c85b-2 | 4/16 | +17.0 | 3.0 | 7.0 | 0.0 |
 | 9 | A-6fdc94d1d9-1 | 4/13 | +7.0 | 1.0 | 20.0 | 0.0 |
 | 10 | A-6fdc94d1d9-0 | 2/13 | +0.0 | 2.0 | 10.0 | 3.0 |
+| 12 | A-9f0531f458-2 | 16/17 | -5.0 | 15.0 | 31.0 | 6.0 |
