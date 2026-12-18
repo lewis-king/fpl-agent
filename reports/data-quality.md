@@ -1,6 +1,6 @@
 # Model data quality gate
 
-Status: **PASS** · generated 2026-12-01T17:03:03.038778+00:00
+Status: **PASS** · generated 2026-12-18T12:32:56.679144+00:00
 
 | Check | Result | Value | Expectation |
 | --- | --- | --- | --- |
@@ -13,9 +13,9 @@ Status: **PASS** · generated 2026-12-01T17:03:03.038778+00:00
 | attacking_history_live_parity | PASS | `[]` | all long-horizon attacking columns in historical and current matrices |
 | unavailable_xg_remains_missing | PASS | `0` | 0 synthetic pre-2022/23 values |
 | current_unique_keys | PASS | `0` | 0 |
-| current_player_horizon_grid | PASS | `{"players": 675, "rows": 3375, "first_event": 13, "last_event": 17, "event_count": 5}` | players x 5 contiguous events |
+| current_player_horizon_grid | PASS | `{"players": 683, "rows": 3415, "first_event": 16, "last_event": 20, "event_count": 5}` | players x 5 contiguous events |
 | current_required_fields | PASS | `0` | 0 missing |
-| current_selectable_universe_exact | PASS | `{"official_selectable": 569, "official_actionable": 675, "modelled_players": 675, "missing_player_ids": [], "invalid_extra_player_ids": []}` | every selectable player plus legitimate transactable sale-only player appears exactly once per horizon |
+| current_selectable_universe_exact | PASS | `{"official_selectable": 577, "official_actionable": 683, "modelled_players": 683, "missing_player_ids": [], "invalid_extra_player_ids": []}` | every selectable player plus legitimate transactable sale-only player appears exactly once per horizon |
 | sale_only_players_zero_availability | PASS | `0` | 0 sale-only player-horizons with non-zero availability |
 | adjusted_rating_unique_keys | PASS | `0` | 0 |
 | adjusted_ratings_precede_kickoff | PASS | `0` | 0 late ratings |
@@ -26,10 +26,10 @@ Status: **PASS** · generated 2026-12-01T17:03:03.038778+00:00
 | official_difficulty_excluded_from_challenger | PASS | `false` | false |
 | ownership_scale | PASS | `{"min": 0.0, "max": 1.0}` | within [0,1] for every season |
 | feature_allowlist_has_no_targets | PASS | `0` | 0 |
-| selectable_position_pool | PASS | `{"GK": 76, "MID": 301, "DEF": 219, "FWD": 79}` | at least 2/5/5/3 |
+| selectable_position_pool | PASS | `{"FWD": 80, "GK": 77, "DEF": 223, "MID": 303}` | at least 2/5/5/3 |
 
 ## Legacy raw-form gaps (diagnostic only)
 
 - Coventry City: prior gap `None` days; the production challenger replaces this gap with the validated opponent-adjusted promoted/returning-club prior.
 - Hull City: prior gap `None` days; the production challenger replaces this gap with the validated opponent-adjusted promoted/returning-club prior.
-- Ipswich Town: prior gap `555.0` days; the production challenger replaces this gap with the validated opponent-adjusted promoted/returning-club prior.
+- Ipswich Town: prior gap `574.0` days; the production challenger replaces this gap with the validated opponent-adjusted promoted/returning-club prior.

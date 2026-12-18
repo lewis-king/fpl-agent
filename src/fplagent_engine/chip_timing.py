@@ -417,12 +417,27 @@ def run_live_wildcard_timing(
 WILDCARD_LONG_HORIZON = 8
 WILDCARD_LONG_DECAY = 0.95
 TEAM_CHIP_WAIT_MARGIN_POINTS = 1.0
+# The margin pays for the freedom to move a chip once news arrives. That
+# freedom shrinks as the half runs out: with as many weeks left as chips held,
+# every chip has a week already and waiting buys nothing. Below this many spare
+# weeks the margin shrinks in proportion (explicit prior, not fitted).
+TEAM_CHIP_FULL_MARGIN_SPARE_WEEKS = 6
 PREPARED_BENCH_BOOST_CANDIDATES = 3
 _CALENDAR_CHIPS = (ChipType.BENCH_BOOST, ChipType.TRIPLE_CAPTAIN, ChipType.FREE_HIT)
 
 
-def team_chip_wait_margin(next_deadline_gap_days: float | None) -> float:
-    return TEAM_CHIP_WAIT_MARGIN_POINTS * (wait_margin(next_deadline_gap_days) / WAIT_MARGIN_POINTS)
+def team_chip_wait_margin(
+    next_deadline_gap_days: float | None, spare_weeks: int | None = None
+) -> float:
+    """Points a chip must gain now over its best later week before it is played now.
+
+    ``spare_weeks`` is the weeks left before the chips expire, this one included,
+    minus the chips still to place. None keeps the full margin.
+    """
+    margin = TEAM_CHIP_WAIT_MARGIN_POINTS * (wait_margin(next_deadline_gap_days) / WAIT_MARGIN_POINTS)
+    if spare_weeks is None:
+        return margin
+    return margin * min(1.0, max(0, spare_weeks) / TEAM_CHIP_FULL_MARGIN_SPARE_WEEKS)
 
 
 def optimise_chip_calendar(
@@ -463,15 +478,22 @@ def calendar_verdict(
     """Dated plan for every one-week chip, and whether one belongs in this week.
 
     A chip is played now only when the best calendar with it now beats the best
-    calendar that keeps it for later by more than the waiting margin. When no
-    later week exists the chip must be played now.
+    calendar that keeps it for later by more than the waiting margin. The margin
+    shrinks as the chips' expiry nears (see ``team_chip_wait_margin``), so a
+    chip whose best week is this one is not pushed into the last weeks of a
+    half by a rule meant for its early weeks. When no later week exists the
+    chip must be played now.
+
+    ``gains`` must cover every week from ``event`` to the chips' expiry.
     """
     gains = {chip: dict(weeks) for chip, weeks in gains.items() if weeks}
     best = optimise_chip_calendar(gains)
     if best is None:
         return {"allocations": [], "total_expected_gain": 0.0, "now": {},
                 "play_now_chip": None, "feasible": not gains}
-    margin = team_chip_wait_margin(next_gap_days)
+    weeks_left = len({w for weeks in gains.values() for w in weeks if w >= event})
+    spare_weeks = weeks_left - len(gains)
+    margin = team_chip_wait_margin(next_gap_days, spare_weeks)
     now: dict[str, dict[str, Any]] = {}
     for chip in sorted(gains):
         if event not in gains[chip]:
@@ -510,9 +532,14 @@ def calendar_verdict(
         "now": now,
         "play_now_chip": play,
         "feasible": True,
+        "spare_weeks": spare_weeks,
+        "required_waiting_margin": margin,
         "rule": (
             "A one-week chip is played now only when the best calendar with it now beats "
-            f"the best calendar that holds it by more than {margin:.1f} points."
+            f"the best calendar that holds it by more than {margin:.2f} points. The margin "
+            f"is {TEAM_CHIP_WAIT_MARGIN_POINTS:.1f} points with "
+            f"{TEAM_CHIP_FULL_MARGIN_SPARE_WEEKS}+ spare weeks before the chips expire and "
+            f"shrinks to zero as they run out ({spare_weeks} spare now)."
         ),
     }
 

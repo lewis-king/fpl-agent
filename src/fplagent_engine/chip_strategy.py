@@ -1018,7 +1018,7 @@ def synthesize_joint_chip_strategy(
                     "evidence": (
                         f"gain now={float(calendar_now['gain_now']):+.2f}; edge over the best "
                         f"later week={float(calendar_now['edge_over_waiting']):+.2f} against "
-                        f"{float(calendar_now['required_waiting_margin']):.1f} needed"
+                        f"{float(calendar_now['required_waiting_margin']):.2f} needed"
                     ),
                 },
             ]

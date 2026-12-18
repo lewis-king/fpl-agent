@@ -173,17 +173,46 @@ def test_chip_calendar_places_each_chip_in_its_best_distinct_week():
 def test_one_week_chip_is_played_now_only_beyond_the_waiting_margin():
     from fplagent_engine.chip_timing import calendar_verdict
 
-    close = {"triple_captain": {11: 8.5, 12: 8.0}}
-    held = calendar_verdict(close, event=11, next_gap_days=6)
+    # Early in a half (GW11 to GW19, one chip): eight spare weeks, full margin.
+    def half(now, later):
+        return {"triple_captain": {11: now, 12: later, **{w: 5.0 for w in range(13, 20)}}}
+
+    held = calendar_verdict(half(8.5, 8.0), event=11, next_gap_days=6)
     assert held["play_now_chip"] is None
+    assert held["required_waiting_margin"] == 1.0
     assert held["allocations"] == [
         {"chip": "triple_captain", "event": 12, "expected_gain": 8.0}]
-    clear = calendar_verdict({"triple_captain": {11: 10.0, 12: 8.0}}, event=11, next_gap_days=6)
+    clear = calendar_verdict(half(10.0, 8.0), event=11, next_gap_days=6)
     assert clear["play_now_chip"] == "triple_captain"
     assert clear["allocations"][0]["event"] == 11
     # A long gap before the next deadline doubles the margin.
-    assert calendar_verdict({"triple_captain": {11: 9.5, 12: 8.0}}, event=11,
+    assert calendar_verdict(half(9.5, 8.0), event=11,
                             next_gap_days=14)["play_now_chip"] is None
+
+
+def test_waiting_margin_shrinks_as_the_chips_expire():
+    from fplagent_engine.chip_timing import calendar_verdict, team_chip_wait_margin
+
+    assert team_chip_wait_margin(6, None) == 1.0
+    assert team_chip_wait_margin(6, 6) == 1.0
+    assert team_chip_wait_margin(6, 3) == 0.5
+    assert team_chip_wait_margin(6, 0) == 0.0
+    assert team_chip_wait_margin(14, 3) == 1.0  # long gap doubles, then shrinks
+    # GW16 of 2026-27: two chips, GW16 to GW19 left, so two spare weeks.
+    # Triple Captain's best week was now by 0.48, which the flat 1.0 margin
+    # rejected and pushed the chip toward the last weeks before expiry.
+    gw16 = {
+        "triple_captain": {16: 6.79, 17: 6.06, 18: 6.31, 19: 6.34},
+        "bench_boost": {16: 11.79, 17: 11.95, 18: 11.87, 19: 12.59},
+    }
+    verdict = calendar_verdict(gw16, event=16, next_gap_days=7)
+    assert verdict["spare_weeks"] == 2
+    assert verdict["required_waiting_margin"] == pytest.approx(1 / 3)
+    assert verdict["play_now_chip"] == "triple_captain"
+    assert [a["chip"] for a in verdict["allocations"]] == ["triple_captain", "bench_boost"]
+    # With no spare week any positive edge plays now.
+    tight = {"triple_captain": {18: 6.1, 19: 6.0}, "bench_boost": {18: 10.0, 19: 10.0}}
+    assert calendar_verdict(tight, event=18, next_gap_days=3)["play_now_chip"] == "triple_captain"
 
 
 def test_last_week_chip_has_no_later_option():
