@@ -33,7 +33,7 @@ If the services are already running, skip startup—do not launch duplicate copi
 
 ```bash
 cd /home/lewis/Workspace/fpl-mcp-server
-FPL_MCP_TRANSPORT=streamable-http PYTHONPATH=src .venv/bin/python -m fpl_server.main
+uv run fpl-mcp-server --transport streamable-http
 ```
 
 **Terminal 2 — FPLAgent API and background decision worker:**
@@ -539,7 +539,7 @@ For authenticated squad sync, first leave the sibling MCP integration running in
 
 ```bash
 cd ../fpl-mcp-server
-FPL_MCP_TRANSPORT=streamable-http PYTHONPATH=src uv run python -m fpl_server.main
+uv run fpl-mcp-server --transport streamable-http
 ```
 
 Then run the cohesive local web application—GW1 pitch, fast constrained builds, deterministic

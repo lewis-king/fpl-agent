@@ -136,7 +136,7 @@ Terminal 1:
 
 ```bash
 cd /home/lewis/Workspace/fpl-mcp-server
-FPL_MCP_TRANSPORT=streamable-http PYTHONPATH=src uv run python -m fpl_server.main
+uv run fpl-mcp-server --transport streamable-http
 ```
 
 Terminal 2:
