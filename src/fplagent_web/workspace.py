@@ -1845,7 +1845,12 @@ class WorkspaceBuilder:
                         if name not in blockers:
                             blockers.append(name)
             opportunities = []
+            # A chip that has been played has no future window. Older decisions
+            # carry no list of held chips, so they keep every row.
+            held = joint_strategy.get("available_chips")
             for row in joint_strategy.get("visible_calendar") or []:
+                if row.get("chip") and held is not None and row["chip"] not in held:
+                    continue
                 if row.get("chip"):
                     opportunities.append(
                         {

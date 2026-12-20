@@ -64,7 +64,7 @@ from .schedule_scenarios import (
     load_schedule_receipt,
     schedule_horizon_status,
 )
-from .score_shape import frozen_score_distribution
+from .score_shape import frozen_score_distribution, production_score_shapes
 from .squad_chip_replay import load_squad_chip_retention_results
 from .team_chip_replay import load_team_chip_retention_results
 from .tournament import _simulate_player_outcomes, calibrate_residuals
@@ -1179,6 +1179,7 @@ def simulate_production_weekly_scenarios(
         residual_calibration,
         residual_simulations,
         residual_seed,
+        score_shapes=production_score_shapes(),
     )
     residual_metrics, residual_totals = evaluate_action_paths(
         actions,

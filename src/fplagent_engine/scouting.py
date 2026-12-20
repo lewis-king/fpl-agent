@@ -26,6 +26,8 @@ from .paths import MODEL_DATA
 from .score_shape import ARTIFACT as SCORE_SHAPE_ARTIFACT
 from .score_shape import frozen_score_distribution
 
+SCORE_SHAPE_VERSIONS = {"mean_preserving_score_atoms_v1", "banded_score_atoms_v1"}
+
 ROOT = MODEL_DATA / "scouting_v1"
 POSITIONS = {1: "GK", 2: "DEF", 3: "MID", 4: "FWD"}
 
@@ -179,7 +181,7 @@ def build_board(
         first_row = index.get((p["id"], event))
         if first_row and first_row.get("fixture_count") == 1:
             distribution = frozen_score_distribution(first_row)
-            if distribution.get("distribution_version") == "mean_preserving_score_atoms_v1":
+            if distribution.get("distribution_version") in SCORE_SHAPE_VERSIONS:
                 pmf = distribution["points_pmf"]
                 score_risk = {
                     "blank_probability": sum(v for s, v in pmf.items() if int(s) <= 2),

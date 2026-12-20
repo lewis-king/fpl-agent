@@ -953,6 +953,23 @@ def test_joint_chip_strategy_is_exposed_with_expiry_and_calendar() -> None:
     assert advice.candidate_statuses[0].status == "needs_review"
 
 
+def test_played_chips_have_no_future_window() -> None:
+    advice = WorkspaceBuilder._chip_advice_view(
+        {
+            "operational_recommendation": "no_chip",
+            "available_chips": ["bench_boost"],
+            "visible_calendar": [
+                {"event": 18, "chip": "bench_boost", "projected_uplift": 12.1},
+                {"event": 18, "chip": "triple_captain", "projected_uplift": 5.9},
+            ],
+        },
+        {},
+        {},
+    )
+
+    assert [row.chip for row in advice.next_opportunities] == ["bench_boost"]
+
+
 def test_chip_status_distinguishes_retention_research_and_missing_branch():
     advice = WorkspaceBuilder._chip_advice_view(
         {

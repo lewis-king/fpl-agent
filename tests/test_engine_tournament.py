@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from fplagent_engine.rules import SquadRules
 from fplagent_engine.tournament import (
@@ -178,3 +179,51 @@ def test_simulator_maps_sparse_official_team_ids_to_dense_indices(monkeypatch) -
                                                    simulations=10000, seed=11)
         assert np.all(played == bool(probability))
         assert np.all(points == int(4 * probability))
+
+
+def test_score_shapes_give_a_six_point_midfielder_real_blanks_and_shared_team_swings() -> None:
+    from fplagent_engine.score_shape import SCORES, fit_banded_shapes
+
+    history = [
+        {
+            "season": "2025-26", "position": position, "target_minutes": 90, "fixture_count": 1,
+            "p_play": 1.0, "expected_points": 6.0,
+            "target_points": 2 if index % 10 < 4 else (14 if index % 10 == 9 else 7),
+        }
+        for position in ("GK", "DEF", "MID", "FWD")
+        for index in range(600)
+    ]
+    shapes = fit_banded_shapes(history, before_season="2026-27")["positions"]
+    rng = np.random.default_rng(3)
+    calibration = ResidualCalibration(
+        global_shocks=np.zeros((1, 4), dtype=np.float32),
+        fixture_shocks=rng.normal(0, 1, (500, 2, 4)).astype(np.float32),
+        residual_pools={("MID", 0): rng.normal(0, 2, 500).astype(np.float32)},
+        bin_edges={"MID": np.asarray([], dtype=np.float32)},
+        residual_sd={("MID", 0): 2.0},
+        play_rho=0.0, points_rho=0.0, rows=1, played_rows=1, fixtures=1,
+        global_sd=0.0, fixture_sd=1.0, idiosyncratic_sd=2.0,
+    )
+    row = {"team_id": 7, "position": "MID", "p_play": 1.0, "conditional_points_if_playing": 6.0}
+    by_player = {101: {1: dict(row)}, 102: {1: dict(row)}, 103: {1: {**row, "team_id": 20}}}
+    arguments = ([101, 102, 103], (1,), by_player, calibration, 20000, 5)
+
+    old, _ = _simulate_player_outcomes(*arguments, fixture_map={1: [(7, 20)]})
+    new, _ = _simulate_player_outcomes(
+        *arguments, fixture_map={1: [(7, 20)]}, score_shapes=shapes
+    )
+
+    assert (old[:, 0, 0] <= 2).mean() < 0.01  # The additive draw almost never blanks.
+    assert 0.35 < (new[:, 0, 0] <= 2).mean() < 0.45
+    assert new[:, 0, 0].mean() == pytest.approx(6.0, abs=0.1)
+    assert new.max() <= 14 and new.min() >= 2  # Only scores that were seen.
+    team_mates = np.corrcoef(new[:, 0, 0], new[:, 0, 1])[0, 1]
+    opponents = np.corrcoef(new[:, 0, 0], new[:, 0, 2])[0, 1]
+    assert team_mates > 0.1 > abs(opponents)
+    assert SCORES[0] < 0  # Support includes negative scores for red cards and own goals.
+
+    by_player[101][1]["fixture_count"] = 2  # Double Gameweeks keep the additive draw.
+    double, _ = _simulate_player_outcomes(
+        *arguments, fixture_map={1: [(7, 20)]}, score_shapes=shapes
+    )
+    assert (double[:, 0, 0] <= 2).mean() < 0.01

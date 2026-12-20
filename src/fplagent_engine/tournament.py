@@ -1137,7 +1137,20 @@ def _simulate_player_outcomes(
     *,
     fixture_map: dict[int, list[tuple[int, int]]] | None = None,
     residual_scales: dict[str, float] | None = None,
+    score_shapes: dict[str, np.ndarray] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
+    """Draw correlated player scores for each simulated world.
+
+    Without ``score_shapes`` a score is the forecast plus scaled residuals.
+    That keeps the mean but squeezes the spread: a midfielder forecast at six
+    points almost never blanks, where about 40% do. With ``score_shapes``
+    (position -> banded score shapes) each single-fixture score is
+    drawn from the mean-preserving score distribution instead. The residual
+    draws then only decide where in that distribution a world lands, so the
+    shared team and Gameweek movement is kept.
+    """
+    from .score_shape import SCORES, banded_pmf
+
     rng = np.random.default_rng(seed)
     n_players = len(player_ids)
     n_events = len(events)
@@ -1200,10 +1213,23 @@ def _simulate_player_outcomes(
                     * calibration.residual_sd[(position, bin_index)]
                     * performance_latent[:, player_offset]
                 )
-            idio *= scales[position]
             team_id = int(row["team_id"])
-            outcome = conditional + team_shock[:, team_index[team_id], position_index] + idio
-            outcome = np.rint(np.clip(outcome, -3.0, 24.0)).astype(np.int8)
+            shared = team_shock[:, team_index[team_id], position_index]
+            if (
+                score_shapes is not None
+                and float(row.get("fixture_count", 1)) == 1
+                and banded_pmf(conditional, score_shapes[position]) is not None
+            ):
+                latent = shared / scales[position] + idio
+                latent = latent + 1e-4 * rng.standard_normal(simulations, dtype=np.float32)
+                ranks = np.empty(simulations, dtype=np.int64)
+                ranks[np.argsort(latent, kind="stable")] = np.arange(simulations)
+                cumulative = np.cumsum(banded_pmf(conditional, score_shapes[position]))
+                slots = np.searchsorted(cumulative, (ranks + 0.5) / simulations)
+                outcome = SCORES[np.minimum(slots, len(SCORES) - 1)].astype(np.int8)
+            else:
+                outcome = conditional + shared + idio * scales[position]
+                outcome = np.rint(np.clip(outcome, -3.0, 24.0)).astype(np.int8)
             points[:, event_offset, player_offset] = np.where(plays, outcome, 0)
     return points, played
 

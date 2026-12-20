@@ -94,6 +94,82 @@ def tilted_pmfs(means: np.ndarray, p_play: np.ndarray, base: np.ndarray) -> np.n
     return mass
 
 
+BAND_EDGES = (2.5, 3.5, 4.5, 5.5)
+BAND_MINIMUM_ROWS = 400
+
+
+def fit_banded_shapes(rows: list[dict], *, before_season: str) -> dict:
+    """Score probabilities by position and forecast band, for players who appeared.
+
+    One shape per position (``fit_shapes``) has to be tilted a long way to reach
+    a six-point forecast, and the tilt inflates scores nobody has recorded: it
+    gives a six-point midfielder a 5% chance of 20 or more, against 0.5% seen.
+    Shapes taken from players with a similar forecast need only a small tilt.
+    """
+    eligible = [
+        r
+        for r in rows
+        if r["season"] < before_season
+        and r["target_minutes"] > 0
+        and r["fixture_count"] == 1
+        and r["p_play"] >= 0.05
+    ]
+    shapes = {}
+    for position in POSITIONS:
+        subset = [r for r in eligible if r["position"] == position]
+        if len(subset) < BAND_MINIMUM_ROWS:
+            raise ValueError(f"Insufficient prior-season evidence for {position}")
+        forecast = np.asarray([r["expected_points"] / max(r["p_play"], 0.05) for r in subset])
+        actual = np.asarray([r["target_points"] for r in subset])
+        if np.any(actual < SCORES[0]) or np.any(actual > SCORES[-1]):
+            raise ValueError("Historical score outside declared support; extend it explicitly")
+        bands = []
+        lows = (-np.inf, *BAND_EDGES)
+        highs = (*BAND_EDGES, np.inf)
+        for low, high in zip(lows, highs):
+            widen = 0.0
+            while True:
+                chosen = (forecast >= low - widen) & (forecast < high + widen)
+                if chosen.sum() >= BAND_MINIMUM_ROWS:
+                    break
+                widen += 0.25
+            scores = actual[chosen]
+            counts = np.bincount((scores - SCORES[0]).astype(int), minlength=len(SCORES)).astype(
+                float
+            )
+            # Fill gaps between the lowest and highest score seen, nothing beyond.
+            seen = np.flatnonzero(counts)
+            counts[seen[0] : seen[-1] + 1] += 0.5
+            bands.append({"rows": int(chosen.sum()), "probabilities": (counts / counts.sum()).tolist()})
+        shapes[position] = {"edges": list(BAND_EDGES), "bands": bands}
+    return {
+        "version": "banded_score_atoms_v1",
+        "trained_before": before_season,
+        "training_seasons": sorted({r["season"] for r in eligible}),
+        "positions": shapes,
+    }
+
+
+def banded_pmf(conditional: float, shape: dict) -> np.ndarray | None:
+    """Score probabilities for a player who appears, with mean ``conditional``."""
+    base = np.asarray(shape["bands"][int(np.digitize(conditional, shape["edges"]))]["probabilities"])
+    support = base > 0
+    if not SCORES[support][0] < conditional < SCORES[support][-1]:
+        return None
+    log_base = np.where(support, np.log(np.where(support, base, 1.0)), -np.inf)
+    low, high = -5.0, 5.0
+    for _ in range(64):
+        theta = (low + high) / 2
+        logits = log_base + theta * SCORES
+        mass = np.exp(logits - logits[support].max())
+        mass /= mass.sum()
+        if mass @ SCORES < conditional:
+            low = theta
+        else:
+            high = theta
+    return mass
+
+
 def shifted_pmfs(
     means: np.ndarray, p_play: np.ndarray, residuals: dict, *, scale: float = 1.0
 ) -> np.ndarray:
@@ -284,11 +360,46 @@ def _load_artifact(signature: tuple) -> dict | None:
     return artifact
 
 
+@lru_cache(maxsize=2)
+def _banded_shapes(signature: tuple) -> dict:
+    del signature  # File size/mtime signature makes replacement invalidate the cache.
+    return fit_banded_shapes(_historical_rows(), before_season="2026-27")
+
+
+def production_score_shapes() -> dict[str, dict] | None:
+    """Banded score shapes by position from the seasons before this one.
+
+    Fitted from the held-out backtest forecasts, so they do not change when the
+    weekly refresh adds this season's rows to the feature file.
+    """
+    try:
+        signature = tuple(
+            (str(p), p.stat().st_mtime_ns, p.stat().st_size)
+            for p in (BACKTEST_FORECAST, TRAINING_FEATURES)
+        )
+        return _banded_shapes(signature)["positions"]
+    except (OSError, ValueError, KeyError):
+        return None  # An optional diagnostic must not block a legal decision.
+
+
 def frozen_score_distribution(row: dict) -> dict:
     from .distribution_calibration import RESIDUAL_CALIBRATION, empirical_points_pmf
 
     p_play = float(row.get("p_play", 1.0))
     fallback = "not_promoted_or_not_single_fixture"
+    shapes = production_score_shapes() if row.get("fixture_count") == 1 else None
+    if shapes and 0 < p_play <= 1:
+        appeared = banded_pmf(float(row["expected_points"]) / p_play, shapes[row["position"]])
+        if appeared is not None:
+            mass = appeared * p_play
+            mass[int(-SCORES[0])] += 1 - p_play
+            return {
+                "points_pmf": {str(int(s)): float(v) for s, v in zip(SCORES, mass) if v > 0},
+                "distribution_source": "scores of past players with a similar forecast, tilted to the mean, explicit DNP; marginal diagnostic only",
+                "distribution_calibration_sha256": sha256_file(BACKTEST_FORECAST),
+                "distribution_policy_authority": False,
+                "distribution_version": "banded_score_atoms_v1",
+            }
     if ARTIFACT.is_file() and row.get("fixture_count") == 1:
         files = (ARTIFACT, BACKTEST_FORECAST, TRAINING_FEATURES, RESULT)
         try:

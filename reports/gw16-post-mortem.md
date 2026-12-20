@@ -136,14 +136,61 @@ All six have tests. Hole 1 is the one that matters most. The averages that drive
 3. **A weekly health report**, `reports/forecast-health.md`, built by `scripts/forecast_health.py`. It reruns today's checks on the season so far and flags anything that drifts.
 4. **Chips in the second half.** Triple Captain is worth about 6 points on a 6-point captain and over 10 on an 8-point one. Next half the aim is to hold it for a week with an 8+ forecast, usually a double Gameweek, and to own that player in time.
 
+## Second pass, 20 December
+
+Lewis asked for more work wherever it would make the decisions better. Three things came out of it.
+
+### 1. The simulated odds were overconfident (fixed)
+
+The "chance of beating" figure, and the gate that approves a points hit, come from simulated worlds. Half the weight sat on a simulator that squeezed every player's score towards his forecast. It kept the average right and got the spread badly wrong.
+
+Tested on 2024-25 and 2025-26, calibrated only on earlier seasons:
+
+| Check | Old simulator | New simulator | Reality |
+|---|---:|---:|---:|
+| Blank chance, forecast 5.5+ | 0% | 35% | 36% |
+| Haul chance, forecast 5.5+ | 4% | 23% | 22% |
+| Blank chance, forecast 4.5 to 5.5 | 1% | 46% | 46% |
+| "A outscores B" quoted at about 75% | came true 60% | came true 75% | |
+| "A outscores B" quoted at about 65% | came true 56% | came true 64% | |
+| An eleven's total inside its 80% range | 49% | 85% | 80% |
+
+This season the old figure read 74% to 91% for our transfers, where the two match-based simulators said 57% to 68%. The GW17 transfer now reads 57% on all three.
+
+The same test exposed a flaw in the score-spread model restored on 19 December. It gave a six-point midfielder a 5% chance of 20 or more points (real rate 0.5%) and so too many blanks. The replacement takes its shape from past players with a similar forecast. Yesterday's "47% blank, 22% haul" for a six-point captain should have read about 35% and 22%.
+
+Picks are chosen on averages, which did not change. What changes is the odds you are shown and how easily a hit is approved.
+
+### 2. Where the gap to the top managers comes from
+
+Compared with 100 managers ranked around 1,000 and 5,000 (`reports/field-gap.md`). They are ranked high partly through luck, so this flatters them.
+
+| | Us | Them |
+|---|---:|---:|
+| GW1 to GW7 | 382 | 532 |
+| GW8 to GW15 | 484 | 484 |
+| Captain's extra points, GW8 to GW15 | 71 | 47 |
+
+- **The whole gap was made in the first seven weeks**, before the October forecast corrections. Since then we have matched them week for week.
+- **Haaland is their biggest single gain on us**, 85 points over 13 starts. The model has never rated him worth £15.9m.
+- **Should we just captain Haaland?** Tested as "captain the most expensive player" on three past seasons: the model's captain scored about one point a week more in every season (-0.84, -1.45, -0.84).
+- **Does the model underrate the most expensive players?** For players at £12m or more it was 0.8 points a week low over three seasons (185 forecasts, margin of error 0.75), and 1.3 low on Haaland this season. It was 1.1 and 1.5 low in two seasons and 0.2 high in the third. That is suggestive and too thin to act on. It is now a watch item.
+- **Bench points:** we leave 14 a week on the bench against their 11, with benches that cost about the same.
+
+### 3. Smaller fixes
+
+- A played chip no longer appears under "future windows" (Triple Captain was still listed).
+- When a price change blocks the first sync, the message now says so and what to do.
+
 ## Still open
 
-- The simulated odds in the weekly output ("chance of beating rolling") may share the old narrow spread. Not yet checked.
-- The first sync each week can report a stale selling price until a refresh runs. It clears by itself and costs about ten minutes.
-- Ten older tests fail in the pre-season screenshot screens. They do not touch weekly decisions.
-- The six-week figure in the chip waiting margin is a judgement and has not been tested on past seasons.
+- Ten older tests fail in the pre-season screenshot screens. They read live data files, so they drift as the season moves. They do not touch weekly decisions.
+- The six-week figure in the chip waiting margin is a judgement. Past seasons hold only one forecast per player per week, so a proper test needs forecasts for later weeks as well. It matters again from GW20.
+- The £12m+ under-forecast above.
 
 ## How to rerun
 
 - `PYTHONPATH=src .venv/bin/python scripts/research_lineup_swing.py` for the past-season tests.
 - `.venv/bin/python scripts/forecast_health.py --entry-id <id>` for this season's health report.
+- `PYTHONPATH=src .venv/bin/python scripts/research_simulator_spread.py` for the simulated-odds test.
+- `.venv/bin/python scripts/field_gap.py --entry-id <id>` for the gap to high-ranked managers.

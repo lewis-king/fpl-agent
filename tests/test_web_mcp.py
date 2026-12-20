@@ -147,3 +147,30 @@ def test_sync_says_the_session_expired_instead_of_a_malformed_snapshot(tmp_path:
     assert sync.status_code == 409
     assert sync.json()["detail"]["code"] == "fpl_session_expired"
     assert "signing in again" in sync.json()["detail"]["message"]
+
+
+def test_sync_explains_a_price_change_since_the_last_refresh(tmp_path: Path) -> None:
+    snapshot = {
+        "status": "connected", "entry_id": 431892, "observed_at": "2026-12-20T10:00:00+00:00",
+        "picks": [{"element": index} for index in range(1, 16)],
+    }
+
+    def stale(entry_id: int, event: int) -> dict:
+        raise ValueError("Selling price for player 7 is 61; expected 60")
+
+    client = TestClient(
+        create_app(
+            mcp_factory=lambda: FakeMcpGateway(snapshot),
+            preseason_factory=lambda: type("P", (), {"adopt_mcp_snapshot": lambda s, x: "M-1"})(),
+            profile_factory=lambda: type("S", (), {"mark_connected": lambda s, **k: None})(),
+            manager_snapshot_archiver=lambda snapshot: None,
+            manager_state_deriver=stale,
+            actionable_event_resolver=lambda: 17,
+        )
+    )
+
+    sync = client.post("/api/v1/integrations/fpl/sync").json()
+
+    assert sync["manager_state_status"] == "blocked"
+    assert "price has changed since the last data refresh" in sync["manager_state_message"]
+    assert "Run a refresh, then sync again." in sync["manager_state_message"]

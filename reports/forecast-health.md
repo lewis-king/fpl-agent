@@ -1,6 +1,6 @@
 # Forecast health
 
-Generated 2026-12-19 19:10 UTC from the published decisions for GW1 to GW15 (1514 likely-starter forecasts: forecast of 3+ points and 80%+ to play).
+Generated 2026-12-20 10:33 UTC from the published decisions for GW1 to GW15 (1514 likely-starter forecasts: forecast of 3+ points and 80%+ to play).
 
 WATCH means the 95% interval excludes "no problem". Test any fix on past seasons before changing the model.
 

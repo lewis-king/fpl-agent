@@ -16,13 +16,13 @@ from fplagent_data.manager_snapshots import archive_manager_snapshot
 from fplagent_data.participation_consensus import CONSENSUS as CURRENT_PARTICIPATION_CONSENSUS
 from fplagent_engine.component_models import CURRENT_COMPONENT_FORECAST
 from fplagent_engine.gameweek_review import read_gameweek_review, refresh_gameweek_review
-from fplagent_engine.scouting import read_scouting, refresh_scouting
 from fplagent_engine.manager_state_store import (
     ManagerStateContractError,
     current_actionable_event,
     derive_latest_manager_state,
 )
 from fplagent_engine.models import CURRENT_FORECAST
+from fplagent_engine.scouting import read_scouting, refresh_scouting
 
 from .chat_gateway import ChatGateway, ChatGatewayError, LocalQwenGateway
 from .deadline_scheduler import DeadlineRefreshScheduler
@@ -373,6 +373,14 @@ def create_app(
                 manager_state_message = (
                     "The authenticated squad is synced, but exact weekly optimisation is blocked: "
                     f"{exc}"
+                )
+            if manager_state_status != "ready" and "Selling price for player" in manager_state_message:
+                # The squad's live selling prices are checked against the last
+                # refresh's player prices, so an overnight price change looks
+                # like a broken squad until the data is refreshed.
+                manager_state_message += (
+                    " A player's price has changed since the last data refresh."
+                    " Run a refresh, then sync again."
                 )
             profile_factory().mark_connected(
                 entry_id=entry_id,

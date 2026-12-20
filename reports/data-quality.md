@@ -1,6 +1,6 @@
 # Model data quality gate
 
-Status: **PASS** · generated 2026-12-20T01:29:55.162176+00:00
+Status: **PASS** · generated 2026-12-20T10:15:57.684474+00:00
 
 | Check | Result | Value | Expectation |
 | --- | --- | --- | --- |
@@ -26,7 +26,7 @@ Status: **PASS** · generated 2026-12-20T01:29:55.162176+00:00
 | official_difficulty_excluded_from_challenger | PASS | `false` | false |
 | ownership_scale | PASS | `{"min": 0.0, "max": 1.0}` | within [0,1] for every season |
 | feature_allowlist_has_no_targets | PASS | `0` | 0 |
-| selectable_position_pool | PASS | `{"MID": 303, "FWD": 80, "DEF": 223, "GK": 77}` | at least 2/5/5/3 |
+| selectable_position_pool | PASS | `{"MID": 303, "GK": 77, "DEF": 223, "FWD": 80}` | at least 2/5/5/3 |
 
 ## Legacy raw-form gaps (diagnostic only)
 
