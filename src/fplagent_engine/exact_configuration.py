@@ -152,6 +152,62 @@ def pareto_indices(values):
     return np.asarray(kept, dtype=np.int32)
 
 
+def configuration_means_cpu(masks, sums, pos, xi_matrix, bench_matrix, *, chunk=256):
+    """Total points of every XI and bench order in each world, without a GPU.
+
+    The same autosub rules as the CUDA kernel ``multipliers``, applied to every
+    candidate and play pattern at once with array arithmetic. ``sums`` holds
+    integer point totals, so the result matches the kernel exactly. A machine
+    without CUDA used to walk each candidate and pattern in Python, which took
+    over an hour for one weekly refresh.
+    """
+    masks = np.asarray(masks, dtype=np.uint32)
+    pos = np.asarray(pos)
+    played = ((masks[:, None] >> np.arange(15, dtype=np.uint32)) & 1).astype(bool)  # K x 15
+    worlds = sums.shape[0]
+    means = np.empty((len(xi_matrix), worlds), dtype=np.float64)
+    for start in range(0, len(xi_matrix), chunk):
+        xi = np.asarray(xi_matrix[start : start + chunk])
+        bench = np.asarray(bench_matrix[start : start + chunk])
+        size = len(xi)
+        total = np.zeros((size, worlds), dtype=np.float64)
+
+        def add(counted, players, total=total):
+            # counted: candidates x patterns; players: one squad slot per candidate.
+            for world in range(worlds):
+                total[:, world] += (counted * sums[world][:, players].T).sum(axis=1)
+
+        xi_pos = pos[xi]  # C x 11
+        appeared = played[:, xi].transpose(1, 0, 2)  # C x K x 11
+        for slot in range(11):
+            add(appeared[:, :, slot], xi[:, slot])
+        waiting = ~appeared & (xi_pos != 0)[:, None, :]  # outfield starters who did not play
+        keeper = xi[np.arange(size), (xi_pos == 0).argmax(axis=1)]
+        keeper_played = played[:, keeper].T  # C x K
+        counts = np.stack([(xi_pos == position).sum(axis=1) for position in (1, 2, 3)], axis=1)
+        counts = np.repeat(counts[:, None, :], len(masks), axis=1).astype(np.int8)  # C x K x 3
+        for order in range(4):
+            sub = bench[:, order]
+            sub_pos = pos[sub]
+            sub_played = played[:, sub].T
+            add(sub_played & ~keeper_played & (sub_pos == 0)[:, None], sub)
+            free = sub_played & (sub_pos != 0)[:, None]  # outfield sub not yet brought on
+            gain = np.stack([sub_pos == position for position in (1, 2, 3)], axis=1)  # C x 3
+            came_on = np.zeros_like(free)
+            for slot in range(11):
+                loss = np.stack([xi_pos[:, slot] == position for position in (1, 2, 3)], axis=1)
+                after = counts + (gain.astype(np.int8) - loss.astype(np.int8))[:, None, :]
+                legal = (after[:, :, 0] >= 3) & (after[:, :, 1] >= 2) & (after[:, :, 2] >= 1)
+                swap = free & waiting[:, :, slot] & legal
+                counts = np.where(swap[:, :, None], after, counts)
+                waiting[:, :, slot] &= ~swap
+                free &= ~swap
+                came_on |= swap
+            add(came_on, sub)
+        means[start : start + size] = total
+    return means
+
+
 def configuration_frontier(selected, event, worlds, rules, *, chip=None):
     """All legal configurations, pruned only by componentwise mean dominance.
 
@@ -225,27 +281,7 @@ def configuration_frontier(selected, event, worlds, rules, *, chip=None):
         )
         means = cp.asnumpy(gpu_means)
     else:
-        from .tournament import _autosub_weights
-
-        means = np.empty((len(benches), 3))
-        for j, order in enumerate(benches):
-            xi = xis[j // 6]
-            candidate = {
-                "selected": selected,
-                "lineups": {
-                    str(event): {
-                        "starters": xi,
-                        "bench_order": order,
-                        "captain": xi[0],
-                        "vice_captain": xi[1],
-                    }
-                },
-            }
-            weights = np.vstack([_autosub_weights(candidate, event, int(m), meta) for m in masks])
-            c, v = local[xi[0]], local[xi[1]]
-            weights[:, c] -= (masks & (1 << c)) != 0
-            weights[:, v] -= ((masks & (1 << c)) == 0) & ((masks & (1 << v)) != 0)
-            means[j] = np.einsum("wpj,pj->w", sums, weights)
+        means = configuration_means_cpu(masks, sums, pos, xi_matrix, bench_matrix)
     vectors, configurations = [], []
     for i, xi in enumerate(xis):
         bench_ids = pareto_indices(means[i * 6 : (i + 1) * 6]) + i * 6

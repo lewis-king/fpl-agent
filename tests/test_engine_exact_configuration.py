@@ -160,3 +160,43 @@ def test_fused_scores_handle_future_squads_and_different_player_order():
     actual = fused_score_candidates([candidate], ids, (4, 5), points, played, meta)
     expected = _score_candidates_cpu([candidate], ids, (4, 5), points, played, meta)
     np.testing.assert_array_equal(actual, expected)
+
+
+def test_array_autosubs_match_the_one_at_a_time_rules() -> None:
+    """The no-GPU path must apply the same autosub rules as the reference."""
+    import numpy as np
+
+    from fplagent_engine import exact_configuration as ec
+    from fplagent_engine.rules import load_rules
+    from fplagent_engine.tournament import _autosub_weights
+
+    rng = np.random.default_rng(5)
+    selected = list(range(101, 116))
+    names = ["GK", "GK", *["DEF"] * 5, *["MID"] * 5, *["FWD"] * 3]
+    meta = {player: {"position": names[i]} for i, player in enumerate(selected)}
+    local = {player: i for i, player in enumerate(selected)}
+    pos = np.asarray([("GK", "DEF", "MID", "FWD").index(name) for name in names], dtype=np.int32)
+    xis = ec.enumerate_legal_xis(selected, meta, load_rules())
+    benches = [order for xi in xis for order in ec._bench_orders(selected, xi, meta)]
+    xi_matrix = np.asarray([[local[p] for p in xi] for xi in xis for _ in range(6)])
+    bench_matrix = np.asarray([[local[p] for p in order] for order in benches])
+    # Patterns with many absentees, so autosubs and formation limits are exercised.
+    masks = np.unique(rng.integers(0, 2**15, 400).astype(np.uint32))
+    sums = rng.integers(-50, 4000, (3, len(masks), 15)).astype(np.float64)
+
+    fast = ec.configuration_means_cpu(masks, sums, pos, xi_matrix, bench_matrix, chunk=97)
+
+    for j in rng.choice(len(benches), 25, replace=False):
+        xi = xis[j // 6]
+        candidate = {
+            "selected": selected,
+            "lineups": {"1": {"starters": xi, "bench_order": benches[j],
+                              "captain": xi[0], "vice_captain": xi[1]}},
+        }
+        weights = np.vstack(
+            [_autosub_weights(candidate, 1, int(mask), meta) for mask in masks]
+        ).astype(np.float64)
+        captain, vice = local[xi[0]], local[xi[1]]
+        weights[:, captain] -= (masks & (1 << captain)) != 0
+        weights[:, vice] -= ((masks & (1 << captain)) == 0) & ((masks & (1 << vice)) != 0)
+        assert np.array_equal(np.einsum("wpj,pj->w", sums, weights), fast[j])
