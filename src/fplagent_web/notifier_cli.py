@@ -102,12 +102,14 @@ def build(args: argparse.Namespace) -> tuple[Notifier, httpx.Client]:
     return Notifier(api=api, send=_sender(args.dry_run), active_chip=_active_chip), client
 
 
-def _tick(notifier: Notifier) -> None:
+def _tick(notifier: Notifier) -> bool:
     try:
         notifier.tick()
     except Exception as error:  # noqa: BLE001 - one bad check must not stop the service
         _log("tick_failed", f"{type(error).__name__}: {error}"[:400])
         print(f"check failed: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+        return False
+    return True
 
 
 def _serve(notifier: Notifier, args: argparse.Namespace) -> None:
@@ -138,8 +140,8 @@ def _serve(notifier: Notifier, args: argparse.Namespace) -> None:
     threading.Thread(target=server.serve_forever, daemon=True, name="fplagent-replies").start()
     print(f"notifier running; replies on 127.0.0.1:{args.port}", flush=True)
     while True:
-        _tick(notifier)
-        time.sleep(args.interval)
+        # After a failed check (the app is usually still starting) look again in a minute.
+        time.sleep(args.interval if _tick(notifier) else min(60.0, args.interval))
 
 
 def run(args: argparse.Namespace) -> int:
