@@ -21,7 +21,7 @@ from sklearn.metrics import log_loss, mean_absolute_error, mean_squared_error
 from fplagent_data.arrow import write_table
 from fplagent_data.http import sha256_file
 
-from .acceleration import xgboost_infer
+from .acceleration import accelerator_preference, xgboost_infer
 from .appearance_calibration import (
     CALIBRATION_FILE,
     calibrate_minute_probabilities,
@@ -666,7 +666,11 @@ def forecast(*, force: bool = False) -> dict[str, Any]:
         reused = _reusable_current_forecast(inputs)
         if reused is not None:
             return reused
-    require_cuda()
+    # Forecasting from the saved models needs no GPU; training them does. A
+    # machine set to FPLAGENT_ACCELERATOR=cpu (the always-on mini PC) forecasts
+    # and leaves training to the workstation.
+    if accelerator_preference() != "cpu":
+        require_cuda()
     bundle = joblib.load(MODEL_FILE)
     table = pq.read_table(CURRENT_FEATURES)
     feature_names = tuple(bundle["features"])

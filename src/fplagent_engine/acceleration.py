@@ -118,6 +118,11 @@ def xgboost_infer(
     inference = getattr(model, method)
     cp = _cupy()
     if cp is None:
+        # The saved models were trained on CUDA. A tree scores the same rows the
+        # same way on either device, so a machine without a GPU can forecast
+        # from them once the booster is told to stay on the CPU.
+        if hasattr(model, "set_params"):
+            model.set_params(device="cpu")
         return np.asarray(inference(matrix))
     try:
         result = inference(cp.asarray(matrix, dtype=cp.float32))

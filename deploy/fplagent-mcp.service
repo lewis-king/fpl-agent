@@ -1,0 +1,19 @@
+[Unit]
+Description=FPL Agent: local FPL sign-in and team reader (127.0.0.1:8021)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/Workspace/fpl-mcp-server
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=FPL_MCP_TRANSPORT=streamable-http
+Environment=PYTHONPATH=src
+Environment=PYTHONUNBUFFERED=1
+# No screen on this machine: sign in with the browser hidden.
+Environment=FPL_BROWSER_HEADLESS=1
+# The FPL login is read from .local/fpl-credentials.json, which only this user can read.
+ExecStart=%h/Workspace/fpl-mcp-server/.venv/bin/python -m fpl_server.main
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target

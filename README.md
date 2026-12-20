@@ -351,6 +351,53 @@ Omit `--reuse-latest-official` when you want newly fetched evidence. That flag i
 captured generation, not fetching the latest news. Do not use `gw1-deadline-run`, `build-gw1`,
 `train`, or the development commands below for the routine in-season refresh.
 
+## Run it around the clock and get the plan on WhatsApp
+
+A machine that is always on can run the app and message a WhatsApp group whenever there is something to change in FPL. Nothing is ever submitted to FPL: the messages say what to change, and a reply of "done" is checked against the live team.
+
+**What runs** (three systemd user services, in `deploy/`):
+
+| Service | What it does |
+|---|---|
+| `fplagent-mcp` | Signs in to FPL with the saved login and reads the team |
+| `fplagent-web` | The app. Its scheduler re-checks official FPL data every 6 hours, tightening to every 30 minutes near the deadline, and re-plans on a material change such as an injury flag |
+| `fplagent-notify` | Syncs the live team, works out what is still left to do, sends WhatsApp messages through OpenClaw and answers replies |
+
+The always-on machine needs no GPU. `FPLAGENT_ACCELERATOR=cpu` forecasts from the saved models on the processor, which matches the GPU to five decimal places. Training stays on the workstation.
+
+**Set-up**
+
+1. On the always-on machine: clone `fpl-agent` and `fpl-mcp-server` side by side in `~/Workspace`.
+2. On the workstation: `bash deploy/send.sh <ssh-host>`. This copies the model data and the saved FPL login over ssh. The login file stays readable by its owner only and is never in git.
+3. On the always-on machine: `bash deploy/install.sh`, then `bash deploy/group.sh "<WhatsApp group name>"`. OpenClaw must already be linked to WhatsApp there.
+
+**When it messages**
+
+| Time to deadline | Message |
+|---|---|
+| More than a day | One first look, then only when the transfers, captain or chip change (at most every 12 hours). Line-up coin flips are left for later |
+| A day or less | A reminder with the full team, then any change (at most every 2 hours) |
+| 3 hours or less | A final reminder, then any change (at most every 30 minutes) |
+| Any time | "Do this today" if a price move would make the planned transfer unaffordable |
+
+It is quiet between 22:00 and 07:00 UK time unless the deadline is within 3 hours. Once the live team matches the plan it says "all set" and stays quiet until the plan changes.
+
+**Replies in the group**
+
+| Reply | What happens |
+|---|---|
+| `done` | The live team is read from FPL and compared with the plan. Anything left is listed |
+| `skip` | Mutes this plan until the transfers, captain or chip change |
+| `plan` | The full team, coin flips and flags |
+| `why` | The same, with the expected gain |
+
+**Upkeep**
+
+- `bash deploy/update.sh` on the always-on machine pulls new code and restarts.
+- `bash deploy/fetch.sh <ssh-host>` on the workstation brings decisions and data back for reviews and research. Do not run `fplagent-web` on both machines against the same data.
+- `.venv/bin/fplagent notify --once --dry-run` prints what would be sent. `--say done` answers as the group would.
+- Every message sent and heard is logged in `data/web/state/notifier-log.jsonl`.
+
 ## Project technical documentation
 
 - [Technical documentation index](docs/README.md)

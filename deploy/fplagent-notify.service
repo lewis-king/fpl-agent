@@ -1,0 +1,18 @@
+[Unit]
+Description=FPL Agent: WhatsApp messages and replies (replies on 127.0.0.1:8766)
+After=fplagent-web.service
+Wants=fplagent-web.service
+
+[Service]
+WorkingDirectory=%h/Workspace/fpl-agent
+# openclaw lives in the mise shims.
+Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+# FPLAGENT_WA_TO, the WhatsApp group. Saved by deploy/group.sh, never in the repo.
+EnvironmentFile=-%h/.config/fplagent.env
+ExecStart=%h/Workspace/fpl-agent/.venv/bin/fplagent notify --serve
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

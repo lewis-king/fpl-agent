@@ -108,6 +108,11 @@ def parser() -> argparse.ArgumentParser:
     from fplagent_web.decision_cli import configure_parser
 
     configure_parser(commands.add_parser("decisions", help="Show the app's weekly plan in the terminal"))
+    from fplagent_web.notifier_cli import configure_parser as configure_notifier
+
+    configure_notifier(
+        commands.add_parser("notify", help="Send the plan to WhatsApp and answer replies")
+    )
     prepare = commands.add_parser("prepare")
     prepare.add_argument("--horizon", type=int, default=8)
     audit = commands.add_parser("audit")
@@ -332,6 +337,10 @@ def _print(value: dict) -> None:
 
 def main() -> None:
     args = parser().parse_args()
+    if args.command == "notify":
+        from fplagent_web.notifier_cli import run as run_notifier
+
+        raise SystemExit(run_notifier(args))
     if args.command == "decisions":
         from fplagent_web.decision_cli import run
 
@@ -1290,7 +1299,7 @@ def main() -> None:
         from .scouting import refresh_scouting
         _print(refresh_scouting())
     elif args.command == "replay-score-shapes":
-        from .score_shape import replay_score_shapes, activate_marginal_diagnostics
+        from .score_shape import activate_marginal_diagnostics, replay_score_shapes
         result = replay_score_shapes()
         if args.activate_diagnostics:
             result["activation"] = activate_marginal_diagnostics()
