@@ -1,6 +1,6 @@
 # Prospective season decision scoreboard
 
-Generated: 2026-12-18T07:45:19.544366+00:00
+Generated: 2026-12-19T19:13:11.565745+00:00
 
 Status: **ready_diagnostic** · finalized events: **13**
 

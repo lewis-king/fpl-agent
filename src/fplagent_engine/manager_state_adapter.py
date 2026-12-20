@@ -63,10 +63,9 @@ def active_chip_from_snapshot(raw_chips: Any) -> ChipType | None:
     ] if isinstance(raw_chips, list) else []
     if not active:
         return None
-    if len(active) != 1 or active[0] not in {ChipType.WILDCARD, ChipType.FREE_HIT}:
+    if len(active) != 1 or active[0] is None:
         raise ManagerStateInputError(
-            "only an active Wildcard or Free Hit is supported; cancel the active chip or "
-            "wait for the deadline"
+            "the active chip could not be identified; cancel it or wait for the deadline"
         )
     return active[0]
 

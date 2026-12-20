@@ -279,3 +279,24 @@ def test_without_a_calendar_the_retention_gates_still_apply():
     assert "paired uncertainty excludes retention" in names
     assert result["operational_recommendation"] == "no_chip"
 
+
+
+def test_bench_boost_already_active_is_planned_as_played():
+    from dataclasses import replace
+
+    from fplagent_engine.chip_timing import calendar_verdict
+    from fplagent_engine.season_state import ChipType
+
+    selected = _selected_action()
+    state = replace(_state(), active_chip=ChipType.BENCH_BOOST)
+    event = state.event
+    # The calendar no longer dates the active chip and offers no other chip this week.
+    calendar = calendar_verdict({"triple_captain": {event + 2: 8.0}}, event=event, next_gap_days=7)
+    result = synthesize_joint_chip_strategy(
+        state=state, selected_action=selected, forecast_rows=_rows(),
+        team_shadow=_bench_boost_shadow(selected), squad_shadow={},
+        schedule_receipt=_SCHEDULE, calibration=_live_calibration(),
+        squad_timing={"version": VERSION, "verdict": None, "chip_calendar": calendar},
+    )
+    assert result["operational_recommendation"] == "bench_boost"
+    assert result["active_chip"] == "bench_boost"

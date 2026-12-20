@@ -88,6 +88,37 @@ def test_missing_optional_shape_artifact_falls_back_with_explicit_label(monkeypa
     assert value["points_pmf"] == {"0": 1.0}
 
 
+def test_shape_artifact_survives_the_weekly_feature_rebuild(monkeypatch, tmp_path):
+    import json
+
+    from fplagent_engine import score_shape
+
+    replay = tmp_path / "replay.json"
+    replay.write_text("{}")
+    flat = [1.0 / len(SCORES)] * len(SCORES)
+    artifact = tmp_path / "artifact.json"
+    artifact.write_text(json.dumps({
+        "version": "mean_preserving_score_atoms_v1",
+        "authority": "marginal_diagnostics_only",
+        "calibration": {"trained_before": "2026-27",
+                        "positions": {"MID": {"probabilities": flat}}},
+        "backtest_sha256": score_shape.sha256_file(score_shape.BACKTEST_FORECAST),
+        "features_sha256": "hash from before this week's rows were added",
+        "replay_path": str(replay),
+        "replay_sha256": score_shape.sha256_file(replay),
+    }))
+    monkeypatch.setattr(score_shape, "ARTIFACT", artifact)
+    monkeypatch.setattr(score_shape, "RESULT", replay)
+    score_shape._load_artifact.cache_clear()
+    value = score_shape.frozen_score_distribution(
+        {"expected_points": 5.0, "p_play": 0.95, "p_dnp": None, "position": "MID",
+         "fixture_count": 1}
+    )
+    score_shape._load_artifact.cache_clear()
+    assert "distribution_fallback" not in value
+    assert value["distribution_version"] == "mean_preserving_score_atoms_v1"
+
+
 def test_method_change_is_scored_as_separate_cohorts():
     from fplagent_engine.distribution_calibration import score_distribution_rows
 

@@ -228,10 +228,27 @@ def test_active_wildcard_is_planned_as_played_this_week() -> None:
     assert status[ChipType.TRIPLE_CAPTAIN] == ChipStatus.PLAYED
 
 
-def test_other_active_chips_fail_closed() -> None:
+@pytest.mark.parametrize("name,chip", [("3xc", ChipType.TRIPLE_CAPTAIN),
+                                       ("bboost", ChipType.BENCH_BOOST)])
+def test_active_team_chip_is_planned_as_played_this_week(name, chip) -> None:
     snapshot = _snapshot()
-    snapshot["chips"][2]["status_for_entry"] = "active"
-    with pytest.raises(ManagerStateInputError, match="only an active Wildcard"):
+    snapshot["chips"] = [
+        {"name": other, "start_event": 1, "played_by_entry": [],
+         "status_for_entry": "active" if other == name else "unavailable"}
+        for other in ("wildcard", "freehit", "bboost", "3xc")
+    ]
+    state = manager_state_from_snapshot(
+        snapshot, event=2, player_catalog=_catalog(), rules=_rules()
+    )
+    assert state.active_chip == chip
+    assert all(slot.status == ChipStatus.AVAILABLE for slot in state.chips if slot.half == 1)
+
+
+def test_two_active_chips_fail_closed() -> None:
+    snapshot = _snapshot()
+    for raw in snapshot["chips"][:2]:
+        raw["status_for_entry"] = "active"
+    with pytest.raises(ManagerStateInputError, match="could not be identified"):
         manager_state_from_snapshot(snapshot, event=2, player_catalog=_catalog(), rules=_rules())
 
 

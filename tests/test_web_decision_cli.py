@@ -677,3 +677,29 @@ def test_dropped_progress_poll_retries_read_only_and_recovers(views, monkeypatch
     assert refresh.status == "published"
     assert "Retrying status only" in progress.getvalue()
     assert all(method == "GET" for method, _ in calls)
+
+
+def test_close_calls_name_rival_captains_and_legal_bench_swaps():
+    from types import SimpleNamespace
+
+    from fplagent_web.decision_cli import close_calls
+
+    def player(name, position, points, captain=False):
+        return SimpleNamespace(name=name, position=position, expected_points=points,
+                               captain=captain)
+
+    starters = [
+        player("Keeper", "GK", 3.9),
+        player("D1", "DEF", 5.6), player("D2", "DEF", 4.3), player("D3", "DEF", 4.6),
+        player("Cap", "MID", 6.3, captain=True), player("M2", "MID", 6.0),
+        player("M3", "MID", 5.3), player("M4", "MID", 4.4),
+        player("F1", "FWD", 4.6), player("F2", "FWD", 4.7), player("F3", "FWD", 4.37),
+    ]
+    bench = [player("SubDef", "DEF", 4.0), player("SubMid", "MID", 3.98),
+             player("Far", "DEF", 2.5), player("Reserve", "GK", 3.8)]
+    notes = close_calls(starters, bench)
+    assert notes[0].startswith("Captain: M2 (6.00) is within 0.30 of Cap")
+    # Three defenders is the minimum, so a midfielder cannot replace D2; F3 can go.
+    assert any("SubMid on the bench (3.98) is within 0.39 of starter F3" in n for n in notes)
+    assert any("SubDef on the bench (4.00) is within 0.30 of starter D2" in n for n in notes)
+    assert not any("Far" in n or "Reserve" in n for n in notes)

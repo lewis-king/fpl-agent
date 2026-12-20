@@ -136,3 +136,14 @@ def test_local_mcp_login_and_sync_adopt_authenticated_squad(tmp_path: Path) -> N
     assert current.json()["user"]["fpl_entry_id"] == 431892
     assert current.json()["user"]["sync_state"] == "mcp_connected"
     assert len(list((tmp_path / "manager-snapshots" / "431892").iterdir())) == 1
+
+
+def test_sync_says_the_session_expired_instead_of_a_malformed_snapshot(tmp_path: Path) -> None:
+    gateway = FakeMcpGateway({"status": "not_authenticated", "reason": "session_expired"})
+    client = TestClient(create_app(mcp_factory=lambda: gateway))
+
+    sync = client.post("/api/v1/integrations/fpl/sync")
+
+    assert sync.status_code == 409
+    assert sync.json()["detail"]["code"] == "fpl_session_expired"
+    assert "signing in again" in sync.json()["detail"]["message"]

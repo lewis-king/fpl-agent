@@ -158,7 +158,7 @@ def test_provisional_event_outcome_cannot_be_published(
 
 def test_event_outcome_requires_exact_bootstrap_player_set(tmp_path: Path) -> None:
     incomplete = _live()
-    incomplete["elements"].pop()
+    incomplete["elements"].pop(0)  # a player inside the event's own ID range
     with pytest.raises(SnapshotValidationError, match="player set differs"):
         archive_event_outcome(
             incomplete,
@@ -192,28 +192,33 @@ def test_event_outcome_accepts_audited_post_event_bootstrap_additions() -> None:
     ]
 
 
-@pytest.mark.parametrize(
-    "added_player",
-    [
-        {"id": 2, "web_name": "Non-tail omission", "team_join_date": "2026-08-28"},
-        {"id": 4, "web_name": "Old signing", "team_join_date": "2026-08-27"},
-        {"id": 4, "web_name": "Unknown signing"},
-    ],
-)
-def test_event_outcome_rejects_unproven_bootstrap_supersets(
-    added_player: dict,
-) -> None:
+def test_event_outcome_accepts_a_late_registration_who_joined_his_club_earlier() -> None:
     bootstrap = _bootstrap()
-    if added_player["id"] == 2:
-        bootstrap["elements"] = [
-            row for row in bootstrap["elements"] if row["id"] != 2
-        ]
-        bootstrap["elements"].append(added_player)
-        live = _live()
-        live["elements"] = [row for row in live["elements"] if row["id"] != 2]
-    else:
-        bootstrap["elements"].append(added_player)
-        live = _live()
+    # An academy player registered with FPL after the event joined his club years before.
+    bootstrap["elements"].append(
+        {"id": 4, "web_name": "Academy graduate", "team_join_date": "2022-07-11"}
+    )
+
+    result = validate_event_outcome(bootstrap, _live(), event=2)
+
+    assert result["publishable"] is True
+    assert [row["element"] for row in result["post_event_bootstrap_additions"]] == [4]
+
+
+def test_event_outcome_accepts_an_undated_late_registration() -> None:
+    bootstrap = _bootstrap()
+    bootstrap["elements"].append({"id": 4, "web_name": "Undated signing"})
+
+    result = validate_event_outcome(bootstrap, _live(), event=2)
+
+    assert result["publishable"] is True
+    assert result["post_event_bootstrap_additions"][0]["team_join_date"] is None
+
+
+def test_event_outcome_rejects_a_missing_player_inside_the_event_id_range() -> None:
+    bootstrap = _bootstrap()
+    live = _live()
+    live["elements"] = [row for row in live["elements"] if row["id"] != 2]
 
     result = validate_event_outcome(bootstrap, live, event=2)
 

@@ -35,8 +35,55 @@ CHIPS = {
 }
 
 
+CLOSE_CALL_POINTS = 0.5
+MINIMUM_BY_POSITION = {"GK": 1, "DEF": 3, "MID": 2, "FWD": 1}
+
+
 class DecisionCliError(Exception):
     pass
+
+
+def close_calls(starters: list[Any], bench: list[Any]) -> list[str]:
+    """Choices the forecast separates by too little to call.
+
+    Forecast gaps under half a point are well inside one match's noise, so the
+    manager should know which picks are coin flips before the deadline, not
+    after. Lists rival captains and bench players who could legally start
+    within that margin of a starter.
+    """
+    notes = []
+    captain = next((p for p in starters if p.captain), None)
+    if captain is not None:
+        rivals = sorted(
+            (p for p in starters if p is not captain
+             and captain.expected_points - p.expected_points < CLOSE_CALL_POINTS),
+            key=lambda p: -p.expected_points,
+        )
+        for rival in rivals[:3]:
+            notes.append(
+                f"Captain: {rival.name} ({rival.expected_points:.2f}) is within "
+                f"{captain.expected_points - rival.expected_points:.2f} of {captain.name} "
+                f"({captain.expected_points:.2f})."
+            )
+    count = Counter(p.position for p in starters)
+    for sub in bench:
+        if sub.position == "GK":
+            continue
+        swaps = [
+            p for p in starters
+            if p.position != "GK"
+            and p.expected_points - sub.expected_points < CLOSE_CALL_POINTS
+            and (p.position == sub.position
+                 or count[p.position] > MINIMUM_BY_POSITION[p.position])
+        ]
+        if swaps:
+            weakest = min(swaps, key=lambda p: p.expected_points)
+            notes.append(
+                f"Lineup: {sub.name} on the bench ({sub.expected_points:.2f}) is within "
+                f"{max(weakest.expected_points - sub.expected_points, 0):.2f} of starter "
+                f"{weakest.name} ({weakest.expected_points:.2f})."
+            )
+    return notes
 
 
 class DecisionCliTimeout(DecisionCliError):
@@ -395,6 +442,13 @@ def render_report(
                 f"GW{opportunity.event} {CHIPS.get(opportunity.chip, opportunity.chip)}: {detail}",
                 indent="  ",
             )
+
+    coin_flips = close_calls(squad.starters, squad.bench)
+    if coin_flips:
+        section(f"CLOSE CALLS | within {CLOSE_CALL_POINTS} points")
+        for note in coin_flips:
+            write(note)
+        write("The forecast cannot separate these. Either choice is reasonable.")
 
     warnings = [
         f"{p.name}: {p.participation.headline}"

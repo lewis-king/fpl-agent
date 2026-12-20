@@ -77,11 +77,15 @@ def _post_event_bootstrap_additions(
     FPL's current bootstrap is a season catalogue while ``event/{gw}/live`` is an
     immutable event roster. After a deadline, newly registered players are appended
     to bootstrap with higher element IDs but are not backfilled into earlier event
-    payloads. Accept only that narrow, auditable superset shape; an arbitrary missing
-    player must continue to fail closed.
+    payloads. Accept only that narrow, auditable superset shape; a missing player
+    whose ID sits inside the event's own range must continue to fail closed.
+
+    The club join date is recorded, not tested: FPL leaves some undated, and an
+    academy player registered with FPL in December can have joined his club years
+    earlier (2026-27: 67 such players broke every review from GW11 on).
     """
 
-    if not missing_ids or not live_ids or deadline_at is None:
+    if not missing_ids or not live_ids:
         return None
     maximum_live_id = max(live_ids)
     players = {
@@ -95,18 +99,16 @@ def _post_event_bootstrap_additions(
         if row is None or element <= maximum_live_id:
             return None
         try:
-            joined = date.fromisoformat(str(row["team_join_date"]))
+            joined = date.fromisoformat(str(row["team_join_date"])).isoformat()
         except (KeyError, TypeError, ValueError):
-            return None
-        if joined < deadline_at.date():
-            return None
+            joined = None  # FPL leaves a few registrations undated.
         additions.append(
             {
                 "element": element,
                 "player_name": str(
                     row.get("known_name") or row.get("web_name") or f"#{element}"
                 ),
-                "team_join_date": joined.isoformat(),
+                "team_join_date": joined,
             }
         )
     return additions

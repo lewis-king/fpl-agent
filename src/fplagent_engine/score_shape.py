@@ -273,9 +273,13 @@ def _load_artifact(signature: tuple) -> dict | None:
         or artifact.get("authority") != "marginal_diagnostics_only"
         or artifact["calibration"]["trained_before"] != "2026-27"
         or artifact["backtest_sha256"] != sha256_file(BACKTEST_FORECAST)
-        or artifact["features_sha256"] != sha256_file(TRAINING_FEATURES)
         or artifact["replay_sha256"] != sha256_file(Path(artifact["replay_path"]))
     ):
+        # The training-features file is not checked here. It gains the current
+        # season's rows at every refresh, so its hash changed within a week of
+        # activation and silently sent every forecast to the cruder fallback
+        # (21 Oct to 19 Dec 2026). The shapes use only seasons before
+        # ``trained_before``, which the backtest and replay hashes still pin.
         return None
     return artifact
 

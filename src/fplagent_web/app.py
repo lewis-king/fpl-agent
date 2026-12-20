@@ -342,6 +342,13 @@ def create_app(
     async def sync_fpl_manager() -> McpSyncResult:
         try:
             snapshot = await mcp_factory().call("get_manager_snapshot")
+            if isinstance(snapshot, dict) and snapshot.get("status") == "not_authenticated":
+                # The MCP server signs in again by itself after FPL ends a session.
+                raise FplMcpError(
+                    "fpl_session_expired",
+                    "The FPL session ended and the local server is signing in again. "
+                    "Sync again in about a minute.",
+                )
             manager_snapshot_archiver(snapshot)
             candidate_id = preseason_factory().adopt_mcp_snapshot(snapshot)
             entry_id = int(snapshot["entry_id"])
