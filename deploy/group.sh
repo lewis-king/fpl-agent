@@ -11,8 +11,7 @@ found=$(openclaw directory groups list --channel whatsapp --query "$NAME" --json
   | grep -oE '[0-9-]+@g\.us' | sort -u || true)
 count=$(grep -c . <<<"$found" || true)
 [ "$count" = 1 ] || { echo "Found $count groups called \"$NAME\". Nothing saved."; exit 1; }
-umask 077; mkdir -p ~/.config
-printf 'FPLAGENT_WA_TO=%s\n' "$found" > ~/.config/fplagent.env
+bash deploy/setenv.sh FPLAGENT_WA_TO "$found"
 systemctl --user start openclaw-gateway.service; trap - EXIT
 sleep 8
 openclaw config set "channels.whatsapp.groups[\"$found\"].requireMention" false
@@ -20,4 +19,4 @@ openclaw plugins install --link ./deploy/openclaw-plugin --force
 openclaw plugins enable fpl-chat
 openclaw config set 'plugins.entries["fpl-chat"].hooks.allowConversationAccess' true
 systemctl --user restart openclaw-gateway.service fplagent-notify.service
-echo "Saved. Test it with: .venv/bin/fplagent notify --say plan"
+echo "Saved. Test it with: bash deploy/run.sh .venv/bin/fplagent notify --say plan"

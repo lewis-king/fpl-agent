@@ -8,7 +8,9 @@ MCP="$HOME/Workspace/fpl-mcp-server"
 [ -f "$MCP/.local/fpl-credentials.json" ] || echo "note: no FPL login yet. Run deploy/send.sh on the workstation."
 [ -d data/model ] || echo "note: no model data yet. Run deploy/send.sh on the workstation."
 
-uv sync --python 3.12 --no-dev
+# Built through run.sh so the environment's own paths match the data's (see run.sh).
+[ -f .venv/pyvenv.cfg ] && ! bash deploy/run.sh .venv/bin/python -c 'import fplagent_engine.paths as p, os; raise SystemExit(str(p.ROOT) != os.getcwd())' 2>/dev/null && rm -rf .venv
+bash deploy/run.sh uv sync --python 3.12 --no-dev
 (cd "$MCP" && uv sync --python 3.12)
 command -v chromium >/dev/null || (cd "$MCP" && uv run playwright install chromium)
 

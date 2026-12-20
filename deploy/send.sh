@@ -9,6 +9,8 @@ HOST="${1:?usage: send.sh <ssh-host>}"
 cd "$(dirname "$0")/.."
 LOGIN="../fpl-mcp-server/.local/fpl-credentials.json"
 ssh -o BatchMode=yes "$HOST" 'mkdir -p Workspace/fpl-agent/data Workspace/fpl-mcp-server/.local && chmod 700 Workspace/fpl-mcp-server/.local'
+# Tell the other machine which home folder the data was built under (see deploy/run.sh).
+ssh "$HOST" "cd Workspace/fpl-agent && bash deploy/setenv.sh FPLAGENT_HOME_ALIAS '$HOME'"
 # This machine's notifier state and video work stay here.
 rsync -a --info=progress2 --exclude 'web/state/notifier*' --exclude research --exclude llm \
   data/ "$HOST:Workspace/fpl-agent/data/"

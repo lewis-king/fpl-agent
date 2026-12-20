@@ -9,7 +9,8 @@ Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bi
 Environment=PYTHONUNBUFFERED=1
 # Forecast from the saved models on the processor. Training stays on the workstation.
 Environment=FPLAGENT_ACCELERATOR=cpu
-ExecStart=%h/Workspace/fpl-agent/.venv/bin/fplagent-web --host 127.0.0.1 --port 8000
+# run.sh shows the project at the path its data was built at (see the script).
+ExecStart=/usr/bin/bash %h/Workspace/fpl-agent/deploy/run.sh .venv/bin/fplagent-web --host 127.0.0.1 --port 8000
 Restart=always
 RestartSec=15
 Nice=5

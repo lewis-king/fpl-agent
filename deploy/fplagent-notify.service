@@ -10,7 +10,7 @@ Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bi
 Environment=PYTHONUNBUFFERED=1
 # FPLAGENT_WA_TO, the WhatsApp group. Saved by deploy/group.sh, never in the repo.
 EnvironmentFile=-%h/.config/fplagent.env
-ExecStart=%h/Workspace/fpl-agent/.venv/bin/fplagent notify --serve
+ExecStart=/usr/bin/bash %h/Workspace/fpl-agent/deploy/run.sh .venv/bin/fplagent notify --serve
 Restart=always
 RestartSec=30
 
