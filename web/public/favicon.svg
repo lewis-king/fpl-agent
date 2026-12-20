@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="18" fill="#17211b"/>
-  <rect x="15" y="15" width="34" height="34" rx="10" fill="#f4f6f0"/>
-  <text x="32" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="750" fill="#17211b">FA</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="200" fill="#10161A"/><g transform="translate(512 512) scale(1.0) translate(-512 -512)"><path d="M212 850 L512 170 L812 850" fill="none" stroke="#FFFFFF" stroke-width="120" stroke-linejoin="round"/><rect x="176" y="450.0" width="672" height="240" rx="26" fill="#10161A"/><rect x="196" y="470.0" width="632" height="200" rx="16" fill="#00FF85"/><path d="M276.5 628.0 V524.5 H392.0 M276.5 566.52 H358.72" fill="none" stroke="#10161A" stroke-width="25" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M460.5 628.0 V524.5 H539.59 A23.91 23.91 0 0 1 539.59 572.32 H460.5" fill="none" stroke="#10161A" stroke-width="25" stroke-linecap="butt" stroke-linejoin="miter"/><path d="M644.5 512.0 V615.5 H760.0" fill="none" stroke="#10161A" stroke-width="25" stroke-linecap="butt" stroke-linejoin="miter"/></g></svg>
