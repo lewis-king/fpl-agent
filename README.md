@@ -391,11 +391,13 @@ It is quiet between 22:00 and 07:00 UK time unless the deadline is within 3 hour
 | `plan` | The full team, coin flips and flags |
 | `why` | The same, with the expected gain |
 
+**A different home folder.** The data records the absolute path it was built at, with hashes over those files. If the always-on machine's home folder has another name, `deploy/send.sh` records the original one in `~/.config/fplagent.env` and `deploy/run.sh` shows the project at that path for the services, using bubblewrap (no root). Run project commands there as `bash deploy/run.sh .venv/bin/fplagent decisions`.
+
 **Upkeep**
 
 - `bash deploy/update.sh` on the always-on machine pulls new code and restarts.
 - `bash deploy/fetch.sh <ssh-host>` on the workstation brings decisions and data back for reviews and research. Do not run `fplagent-web` on both machines against the same data.
-- `.venv/bin/fplagent notify --once --dry-run` prints what would be sent. `--say done` answers as the group would.
+- `bash deploy/run.sh .venv/bin/fplagent notify --once --dry-run` prints what would be sent. `--say done` answers as the group would.
 - Every message sent and heard is logged in `data/web/state/notifier-log.jsonl`.
 
 ## Project technical documentation
