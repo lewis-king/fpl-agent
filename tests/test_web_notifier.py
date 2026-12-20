@@ -12,7 +12,7 @@ MIDDAY = datetime(2026, 12, 21, 12, tzinfo=UTC)
 class App:
     """Stands in for the web app: a plan, a live FPL team and a clock."""
 
-    def __init__(self, views, tmp_path):
+    def __init__(self, views, tmp_path, heartbeat=False):
         workspace, refresh, _ = views
         self.plan = workspace.model_dump(mode="json")
         self.plan["phase"]["decision_deadline"] = DEADLINE.isoformat()
@@ -28,6 +28,7 @@ class App:
         self.notifier = Notifier(
             api=self.api, send=self.send, active_chip=lambda _: self.active_chip,
             state_path=tmp_path / "notifier.json", clock=lambda: self.now,
+            heartbeat=heartbeat,
         )
         self.owe_transfer()
 
@@ -244,3 +245,63 @@ def test_plan_and_help_replies(views, tmp_path):
     assert "Reply *done*" in app.notifier.answer("help")
     assert app.notifier.answer("anyone watching the match?") is None
     assert app.sent == []  # Replies go back through the plugin, not as new messages.
+
+
+def test_a_daily_line_says_it_is_running_when_there_is_nothing_else_to_say(views, tmp_path):
+    app = App(views, tmp_path, heartbeat=True)
+    assert "first look" in app.tick()  # Day one: the plan itself is the sign of life.
+    assert app.tick(hours=2) is None
+
+    line = app.tick(hours=22)  # Next day, nothing new.
+    assert line.startswith("FPL Agent is running.") and "captain Bruno Fernandes" in line
+    assert "Still to do in FPL: 3 things" in line and "unchanged since yesterday" in line
+    assert app.tick(hours=1) is None  # Once a day.
+
+    assert "unchanged since yesterday" in app.tick(hours=24)
+    app.connected = False  # FPL can no longer be read: the line says so.
+    assert "haven't been able to read your FPL team" in app.tick(hours=24)
+
+
+def test_the_daily_line_does_not_replace_the_day_before_reminder(views, tmp_path):
+    app = App(views, tmp_path, heartbeat=True)
+    app.tick()
+    app.now = DEADLINE - timedelta(hours=20)
+    reminder = app.tick()
+    assert "DO THIS TODAY" in reminder and "For context" in reminder
+
+
+def test_context_is_offered_without_asking_for_a_decision(views, tmp_path, monkeypatch):
+    import numpy as np
+
+    from fplagent_engine import score_shape
+    from fplagent_web import notifier
+
+    mass = np.zeros(len(score_shape.SCORES))
+    mass[score_shape.SCORES == 2], mass[score_shape.SCORES == 6] = 0.4, 0.4
+    mass[score_shape.SCORES == 12] = 0.2
+    monkeypatch.setattr(score_shape, "production_score_shapes", lambda: {"MID": {}, "FWD": {}})
+    monkeypatch.setattr(score_shape, "banded_pmf", lambda mean, shape: mass)
+    workspace = views[0]
+    captain = next(p for p in workspace.decision.recommended_squad.starters if p.captain)
+    odds = notifier.captain_odds(captain)
+    play = captain.play_probability
+    assert f"{play * 0.4 + 1 - play:.0%}" in odds and f"{play * 0.2:.0%}" in odds
+    assert "still the best pick" in odds
+
+    class Row:
+        def __init__(self, **values):
+            self.__dict__.update(values)
+
+    advice = Row(
+        deadline_plan=[Row(chip="bench_boost", planned_event=6)],
+        candidate_statuses=[Row(chip="bench_boost", gain_now=7.0)],
+        next_opportunities=[Row(chip="bench_boost", event=5, projected_uplift=11.9),
+                            Row(chip="bench_boost", event=6, projected_uplift=12.5)],
+    )
+    text = notifier.chip_weeks(advice, 4, "no_chip")
+    assert text == (
+        "Bench Boost by week: GW4 about 7.0, GW5 about 11.9, GW6 about 12.5. "
+        "I'm playing it in GW6."
+    )
+    nothing = Row(deadline_plan=[], next_opportunities=[], candidate_statuses=[])
+    assert notifier.chip_weeks(nothing, 4, "no_chip") is None

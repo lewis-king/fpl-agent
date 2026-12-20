@@ -1835,6 +1835,10 @@ class WorkspaceBuilder:
                         "chip": chip,
                         "status": status,
                         "joint_net_value": candidate.get("joint_net_value"),
+                        "gain_now": (
+                            ((joint_strategy.get("squad_timing") or {}).get("chip_calendar") or {})
+                            .get("now") or {}
+                        ).get(chip, {}).get("gain_now"),
                         "blockers": failed,
                     }
                 )

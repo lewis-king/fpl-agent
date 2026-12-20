@@ -347,6 +347,7 @@ class ChipCandidateStatusView(StrictModel):
     chip: str
     status: Literal["play", "retain", "research_only", "needs_review", "not_evaluated"]
     joint_net_value: float | None = None
+    gain_now: float | None = None  # what the chip is worth if played this Gameweek
     blockers: list[str] = Field(default_factory=list)
 
 
