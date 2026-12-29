@@ -35,6 +35,7 @@ data/processed/
 data/model/
 !data/model/
 data/model/*
+!data/model/league_sim_v1/
 !data/model/chip_strategy_v2/
 data/model/chip_strategy_v2/*
 !data/model/chip_strategy_v2/retained-value.json

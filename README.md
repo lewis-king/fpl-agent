@@ -390,6 +390,9 @@ It is quiet between 22:00 and 07:00 UK time unless the deadline is within 3 hour
 | `skip` | Mutes this plan until the transfers, captain or chip change |
 | `plan` | The full team, coin flips and flags |
 | `why` | The same, with the expected gain |
+| `leagues` | Your place in each private mini-league, the gap, and the chance of winning and of a top-three finish |
+
+**Mini-leagues.** Once a Gameweek's scores are final, the group gets one message with your place in every private league of up to 60 managers and your chance of a top-three finish. `fplagent_data.league_tracker` reads each rival's weekly scores, chips and squad from FPL's public pages; `fplagent_engine.league_sim` splits every manager's scores into their own level and luck, then plays out the rest of the season 20,000 times. The quoted chances are checked against real leagues in [reports/league-odds.md](reports/league-odds.md): rerun `scripts/collect_league_sample.py` and `scripts/research_league_odds.py --entry-id <id>` to refresh the check and the fitted model in `data/model/league_sim_v1/`. League and manager names stay in `data/analysis/leagues/`, outside git.
 
 **A different home folder.** The data records the absolute path it was built at, with hashes over those files. If the always-on machine's home folder has another name, `deploy/send.sh` records the original one in `~/.config/fplagent.env` and `deploy/run.sh` shows the project at that path for the services, using bubblewrap (no root). Run project commands there as `bash deploy/run.sh .venv/bin/fplagent decisions`.
 
@@ -415,6 +418,7 @@ scores.
 
 ## Research reports
 
+- [League odds: checked against real mini-leagues, and what risk is worth](reports/league-odds.md)
 - [Canonical algorithm technical whitepaper — standalone, email-ready HTML](reports/fplagent-algorithm-technical-whitepaper-standalone.html)
 - [Canonical algorithm technical whitepaper — Markdown](reports/fplagent-algorithm-technical-whitepaper.md)
 - [Interactive GW1 model story — standalone, email-ready HTML](reports/gw1-model-story-standalone.html)

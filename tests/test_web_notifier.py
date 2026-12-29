@@ -305,3 +305,30 @@ def test_context_is_offered_without_asking_for_a_decision(views, tmp_path, monke
     )
     nothing = Row(deadline_plan=[], next_opportunities=[], candidate_statuses=[])
     assert notifier.chip_weeks(nothing, 4, "no_chip") is None
+
+
+def test_league_update_goes_out_once_a_gameweek_and_on_request(views, tmp_path):
+    app = App(views, tmp_path)
+    app.plan["user"]["fpl_entry_id"] = 7
+    tables = {"event": 16}
+    asked = []
+
+    def leagues(entry_id):
+        asked.append(entry_id)
+        return tables["event"], f"*Your leagues after GW{tables['event']}*"
+
+    app.notifier.leagues = leagues
+    assert "To do" in app.tick()  # the plan comes first
+    assert app.tick(hours=2) == "*Your leagues after GW16*"
+    assert app.tick(hours=2) is None  # not repeated
+    tables["event"] = 17
+    assert app.tick(hours=2) == "*Your leagues after GW17*"
+    assert asked and set(asked) == {7}
+    assert app.notifier.answer("Leagues") == "*Your leagues after GW17*"
+
+    def broken(entry_id):
+        raise RuntimeError("FPL is down")
+
+    app.notifier.leagues = broken
+    assert app.notifier.answer("leagues") == "I have no league tables to show yet."
+    assert app.tick(hours=2) is None  # a failed league read never stops the plan checks

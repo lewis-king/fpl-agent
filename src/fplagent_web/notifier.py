@@ -38,11 +38,13 @@ URGENCY_LABEL = {NOW: "DO THIS NOW", TODAY: "DO THIS TODAY", EARLY: "To do befor
 MINIMUM_GAP = {NOW: timedelta(minutes=30), TODAY: timedelta(hours=2), EARLY: timedelta(hours=12)}
 SYNC_GAP = {NOW: timedelta(minutes=10), TODAY: timedelta(minutes=20), EARLY: timedelta(hours=1)}
 NOT_READY_ALERT_AFTER = timedelta(hours=3)
+LEAGUE_CHECK_GAP = timedelta(hours=1)
 HEARTBEAT_HOUR = 8  # the daily "still running" line goes out after this hour, UK time
 STALE_SYNC = timedelta(hours=6)
 HELP = (
     "Reply *done* when you've made the changes and I'll check them against FPL.\n"
-    "*plan* shows the full team, *why* the reasoning, *skip* mutes this plan."
+    "*plan* shows the full team, *why* the reasoning, *skip* mutes this plan, "
+    "*leagues* your mini-league places and chances."
 )
 
 
@@ -104,6 +106,7 @@ class State:
     not_ready_alerted: bool = False
     heartbeat_on: str | None = None  # UK date of the last daily line
     heartbeat_todo: str | None = None
+    leagues_sent: int | None = None  # the Gameweek of the last league update sent
     extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -380,8 +383,14 @@ class Notifier:
         state_path: Path = DEFAULT_STATE,
         clock: Callable[[], datetime] | None = None,
         heartbeat: bool = True,
+        leagues: Callable[[int], tuple[int, str] | None] | None = None,
     ) -> None:
         self.heartbeat = heartbeat
+        # Given the FPL entry id, returns (Gameweek, message) once that Gameweek's
+        # league tables are final.
+        self.leagues = leagues
+        self._entry_id: int | None = None
+        self._leagues_checked: datetime | None = None
         self.api = api
         self.send = send
         self.active_chip = active_chip
@@ -420,6 +429,7 @@ class Notifier:
             self.api("GET", "/api/v1/workspace/refresh")
         )
         workspace = WorkspaceView.model_validate(self.api("GET", "/api/v1/workspace"))
+        self._entry_id = workspace.user.fpl_entry_id
         plan = build_plan(
             workspace, refresh, active_chip=self.active_chip(workspace), now=now
         )
@@ -441,9 +451,11 @@ class Notifier:
             if state.event != plan.event:
                 state = State(
                     event=plan.event, synced_at=state.synced_at,
-                    heartbeat_on=state.heartbeat_on,
+                    heartbeat_on=state.heartbeat_on, leagues_sent=state.leagues_sent,
                 )
             message = self._decide(plan, refresh, state, now)
+            if message is None:
+                message = self._league_update(state, now)
             if message is None and self.heartbeat:
                 message = self._heartbeat(plan, refresh, state, now)
             if message is not None and not self.send(message):
@@ -511,6 +523,27 @@ class Notifier:
             state.all_set_sent = False
             return self._remember(plan, state, now, render(plan, now, opening=opening), level)
         return None
+
+    def _league_message(self) -> tuple[int, str] | None:
+        if self.leagues is None or self._entry_id is None:
+            return None
+        try:
+            return self.leagues(self._entry_id)
+        except Exception:  # noqa: BLE001 - league odds are extra; they never block a plan
+            return None
+
+    def _league_update(self, state: State, now: datetime) -> str | None:
+        """Once a Gameweek, when its scores are final: places and chances in each league."""
+        if not HEARTBEAT_HOUR <= now.astimezone(LONDON).hour < QUIET_FROM:
+            return None
+        if self._leagues_checked is not None and now - self._leagues_checked < LEAGUE_CHECK_GAP:
+            return None
+        self._leagues_checked = now
+        result = self._league_message()
+        if result is None or (state.leagues_sent is not None and result[0] <= state.leagues_sent):
+            return None
+        state.leagues_sent = result[0]
+        return result[1]
 
     def _heartbeat(
         self, plan: Plan, refresh: WorkspaceRefreshView, state: State, now: datetime
@@ -638,6 +671,11 @@ class Notifier:
                 if plan.problems:
                     return f"No usable plan right now. {plan.problems[0]}"
                 return render(plan, now, full=True)
+            if word in {"leagues", "league", "table", "tables"}:
+                if self._entry_id is None:
+                    self._plan(now)
+                result = self._league_message()
+                return result[1] if result else "I have no league tables to show yet."
             if word in {"help", "hi", "hello"}:
                 return HELP
             return None

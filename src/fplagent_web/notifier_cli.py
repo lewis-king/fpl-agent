@@ -99,7 +99,15 @@ def build(args: argparse.Namespace) -> tuple[Notifier, httpx.Client]:
             raise TypeError(f"{path} did not return an object")
         return payload
 
-    return Notifier(api=api, send=_sender(args.dry_run), active_chip=_active_chip), client
+    return Notifier(
+        api=api, send=_sender(args.dry_run), active_chip=_active_chip, leagues=_leagues
+    ), client
+
+
+def _leagues(entry_id: int) -> tuple[int, str] | None:
+    from fplagent_engine.league_report import league_message
+
+    return league_message(entry_id)
 
 
 def _tick(notifier: Notifier) -> bool:
