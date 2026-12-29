@@ -394,6 +394,7 @@ class Notifier:
         self.leagues = leagues
         self._entry_id: int | None = None
         self._leagues_checked: datetime | None = None
+        self._leagues_failed = False
         self.api = api
         self.send = send
         self.active_chip = active_chip
@@ -528,11 +529,13 @@ class Notifier:
         return None
 
     def _league_message(self) -> tuple[int, str] | None:
+        self._leagues_failed = False
         if self.leagues is None or self._entry_id is None:
             return None
         try:
             return self.leagues(self._entry_id)
         except Exception:  # noqa: BLE001 - league odds are extra; they never block a plan
+            self._leagues_failed = True
             return None
 
     def _league_update(self, state: State, now: datetime) -> str | None:
@@ -678,7 +681,14 @@ class Notifier:
                 if self._entry_id is None:
                     self._plan(now)
                 result = self._league_message()
-                return result[1] if result else "I have no league tables to show yet."
+                if result:
+                    return result[1]
+                if self._leagues_failed:
+                    return (
+                        "I can't read the league tables right now. FPL often goes offline for "
+                        "an hour or so after a deadline. Try again later."
+                    )
+                return "I have no league tables to show yet."
             if word in {"help", "hi", "hello"}:
                 return HELP
             return None

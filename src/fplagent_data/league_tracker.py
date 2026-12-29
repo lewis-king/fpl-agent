@@ -99,7 +99,9 @@ def manager_record(
 ) -> dict[str, Any]:
     history = public_get(client, f"entry/{entry_id}/history/", cache=cache) or {}
     picks = public_get(client, f"entry/{entry_id}/event/{event}/picks/", cache=cache) or {}
-    weeks = history.get("current", [])
+    # FPL adds a Gameweek's running score as soon as its deadline passes, so a
+    # read during the next Gameweek must stop at the one asked for.
+    weeks = [row for row in history.get("current", []) if int(row["event"]) <= event]
     return {
         "entry_id": entry_id,
         # Net of transfer hits, which is what the table counts.
@@ -113,6 +115,7 @@ def manager_record(
         "chips_used": [
             {"name": chip["name"], "event": int(chip["event"])}
             for chip in history.get("chips", [])
+            if int(chip["event"]) <= event
         ],
         "active_chip": picks.get("active_chip"),
         "picks": [

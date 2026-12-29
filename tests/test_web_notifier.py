@@ -330,5 +330,8 @@ def test_league_update_goes_out_once_a_gameweek_and_on_request(views, tmp_path):
         raise RuntimeError("FPL is down")
 
     app.notifier.leagues = broken
+    assert "FPL often goes offline" in app.notifier.answer("leagues")
+    app.notifier.leagues = lambda entry_id: None
     assert app.notifier.answer("leagues") == "I have no league tables to show yet."
+    app.notifier.leagues = broken
     assert app.tick(hours=2) is None  # a failed league read never stops the plan checks
