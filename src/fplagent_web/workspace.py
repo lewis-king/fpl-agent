@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,8 @@ from .preseason import DEFAULT_ACTIVE_DECISION, PreseasonSquadService
 from .profile import DEFAULT_PROFILE_PATH, ManagerProfileStore
 
 DEFAULT_DATABASE = ROOT / "data" / "fpl_history.duckdb"
+DATABASE_BUSY_RETRIES = 40
+DATABASE_BUSY_WAIT = 1.0  # seconds
 DEFAULT_DEADLINE_STATUS = ROOT / "data" / "manifests" / "fpl-deadline-evidence-status.json"
 DEFAULT_WEEKLY_DECISION = ROOT / "data" / "decisions" / "2026-27-weekly-current.json"
 DEFAULT_REFRESH_STATE = ROOT / "data" / "web" / "state" / "workspace-refresh.json"
@@ -2047,7 +2050,16 @@ class WorkspaceBuilder:
     def _connection(self) -> duckdb.DuckDBPyConnection:
         if not self.database_path.exists():
             raise WorkspaceBuildError("the point-in-time FPL database is unavailable")
-        return duckdb.connect(str(self.database_path), read_only=True)
+        # A refresh holds a writing connection for a few seconds while it loads
+        # the official snapshot, and DuckDB refuses a read-only one beside it.
+        for attempt in range(DATABASE_BUSY_RETRIES + 1):
+            try:
+                return duckdb.connect(str(self.database_path), read_only=True)
+            except duckdb.ConnectionException:
+                if attempt == DATABASE_BUSY_RETRIES:
+                    raise
+                time.sleep(DATABASE_BUSY_WAIT)
+        raise AssertionError("unreachable")
 
     def _teams(self) -> dict[int, tuple[str, str]]:
         connection = self._connection()

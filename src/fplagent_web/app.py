@@ -112,7 +112,9 @@ def deadline_refresh_scheduler() -> DeadlineRefreshScheduler:
 
 @lru_cache(maxsize=1)
 def market_telemetry_scheduler() -> MarketTelemetryScheduler:
-    return MarketTelemetryScheduler()
+    return MarketTelemetryScheduler(
+        busy=lambda: workspace_refresh_coordinator().status().status == "running"
+    )
 
 
 def create_app(

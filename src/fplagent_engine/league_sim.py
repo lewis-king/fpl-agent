@@ -127,6 +127,47 @@ def fit_manager_model(
     )
 
 
+def simulate_rest(
+    levels: Sequence[float],
+    level_sds: Sequence[float],
+    *,
+    weeks: int,
+    model: ManagerModel,
+    simulations: int = DEFAULT_SIMULATIONS,
+    seed: int = 0,
+    extra_mean: Sequence[float] | None = None,
+    extra_sd: Sequence[float] | None = None,
+) -> np.ndarray:
+    """Points each manager gains on the average manager over `weeks`, in every simulation.
+
+    `extra_mean` and `extra_sd` change one manager's weekly expectation and add
+    luck of their own, which is how a riskier strategy is tried out.
+    """
+    rng = np.random.default_rng(seed)
+    count = len(levels)
+    level = rng.normal(np.asarray(levels), np.asarray(level_sds), size=(simulations, count))
+    if extra_mean is not None:
+        level = level + np.asarray(extra_mean)
+    luck_sd = np.sqrt(model.luck_variance)
+    gained = level * weeks
+    for _ in range(weeks):
+        gained += luck_sd * rng.choice(model.luck, size=(simulations, count))
+    if extra_sd is not None and weeks:
+        gained += rng.normal(size=(simulations, count)) * np.asarray(extra_sd) * np.sqrt(weeks)
+    return gained
+
+
+def places(final: np.ndarray, *, seed: int = 0) -> np.ndarray:
+    """Finishing places (1 = winner) from final totals; ties are settled at random."""
+    rng = np.random.default_rng(seed)
+    # A tiny nudge that never reorders unequal totals.
+    final = final + rng.uniform(0, 1e-6, size=final.shape)
+    order = np.argsort(-final, axis=1)
+    result = np.empty_like(order)
+    result[np.arange(len(final))[:, None], order] = np.arange(1, final.shape[1] + 1)
+    return result
+
+
 def simulate_league(
     totals: Sequence[float],
     levels: Sequence[float],
@@ -139,29 +180,12 @@ def simulate_league(
     extra_mean: Sequence[float] | None = None,
     extra_sd: Sequence[float] | None = None,
 ) -> np.ndarray:
-    """Final places (1 = winner) for every manager in every simulation.
-
-    `extra_mean` and `extra_sd` change one manager's weekly expectation and add
-    luck of their own, which is how a riskier strategy is tried out.
-    """
-    rng = np.random.default_rng(seed)
-    count = len(totals)
-    level = rng.normal(np.asarray(levels), np.asarray(level_sds), size=(simulations, count))
-    if extra_mean is not None:
-        level = level + np.asarray(extra_mean)
-    luck_sd = np.sqrt(model.luck_variance)
-    final = np.tile(np.asarray(totals, dtype=np.float64), (simulations, 1))
-    final += level * weeks_left
-    for _ in range(weeks_left):
-        final += luck_sd * rng.choice(model.luck, size=(simulations, count))
-    if extra_sd is not None and weeks_left:
-        final += rng.normal(size=(simulations, count)) * np.asarray(extra_sd) * np.sqrt(weeks_left)
-    # Ties are settled at random: a tiny nudge that never reorders unequal totals.
-    final += rng.uniform(0, 1e-6, size=final.shape)
-    order = np.argsort(-final, axis=1)
-    places = np.empty_like(order)
-    places[np.arange(simulations)[:, None], order] = np.arange(1, count + 1)
-    return places
+    """Final places (1 = winner) for every manager in every simulation."""
+    gained = simulate_rest(
+        levels, level_sds, weeks=weeks_left, model=model, simulations=simulations, seed=seed,
+        extra_mean=extra_mean, extra_sd=extra_sd,
+    )
+    return places(np.asarray(totals, dtype=np.float64) + gained, seed=seed + 1)
 
 
 def league_chances(

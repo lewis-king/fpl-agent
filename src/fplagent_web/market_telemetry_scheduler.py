@@ -34,6 +34,7 @@ class MarketTelemetryScheduler:
         interval: timedelta = DEFAULT_INTERVAL,
         clock: Callable[[], datetime] | None = None,
         poll_seconds: float = 30.0,
+        busy: Callable[[], bool] | None = None,
     ) -> None:
         if interval <= timedelta(0):
             raise ValueError("market telemetry interval must be positive")
@@ -44,6 +45,10 @@ class MarketTelemetryScheduler:
         self.interval = interval
         self.clock = clock or (lambda: datetime.now(tz=UTC))
         self.poll_seconds = poll_seconds
+        # True while a decision refresh runs. The refresh records the checksum of
+        # the market files it read; rewriting them underneath it fails its
+        # evidence gate and leaves no usable plan until the next refresh.
+        self.busy = busy
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._lock = threading.RLock()
@@ -83,6 +88,13 @@ class MarketTelemetryScheduler:
                 else None
             )
             next_at = last_attempt + self.interval if last_attempt else now
+            if self.busy is not None and now >= next_at and self._is_busy():
+                waiting = prior or MarketTelemetryView(
+                    status="idle", message="No market observation has been collected yet."
+                )
+                return waiting.model_copy(
+                    update={"checked_at": now.isoformat(), "next_collection_at": now.isoformat()}
+                )
             if last_attempt is not None and now < next_at:
                 return prior.model_copy(
                     update={
@@ -154,6 +166,12 @@ class MarketTelemetryScheduler:
                 )
             self._write_state(result)
             return result
+
+    def _is_busy(self) -> bool:
+        try:
+            return bool(self.busy())
+        except Exception:  # noqa: BLE001 - an unreadable refresh state must not stop collection
+            return False
 
     def _loop(self) -> None:
         while not self._stop.is_set():

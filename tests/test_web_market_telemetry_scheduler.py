@@ -73,3 +73,39 @@ def test_market_scheduler_fails_safely_and_retries_on_next_window(
     assert held.status == "error"
     assert retried.status == "error"
     assert calls == 2
+
+
+def test_market_scheduler_waits_while_a_decision_refresh_runs(tmp_path: Path) -> None:
+    now = [datetime(2026, 12, 29, 2, tzinfo=UTC)]
+    calls: list[str] = []
+    refreshing = [True]
+
+    def collector(*, observed_at: str) -> dict[str, Any]:
+        calls.append(observed_at)
+        receipt_path = tmp_path / f"receipt-{len(calls)}.json"
+        receipt_path.write_text("{}\n", encoding="utf-8")
+        return {"observed_at": observed_at, "observation_id": "o", "rows": 640,
+                "receipt_path": str(receipt_path)}
+
+    scheduler = MarketTelemetryScheduler(
+        collector=collector,
+        feature_builder=lambda **_: {"status": "not_ready"},
+        state_path=tmp_path / "state.json",
+        clock=lambda: now[0],
+        busy=lambda: refreshing[0],
+    )
+
+    held = scheduler.tick()
+    assert calls == [] and held.status == "idle"
+    now[0] += timedelta(minutes=9)
+    refreshing[0] = False
+    assert scheduler.tick().status == "collected"  # straight after the refresh, not 15 minutes on
+    assert len(calls) == 1
+
+    def unreadable() -> bool:
+        raise OSError("refresh state unreadable")
+
+    scheduler.busy = unreadable
+    now[0] += timedelta(minutes=15)
+    assert scheduler.tick().status == "collected"
+    assert len(calls) == 2
