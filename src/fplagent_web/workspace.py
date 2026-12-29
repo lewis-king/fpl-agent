@@ -1715,6 +1715,7 @@ class WorkspaceBuilder:
                     else None
                 ),
                 beat_roll_probability=beat_probability,
+                league_check=(configuration.get("league_tiebreak") or {}).get("summary"),
                 worst_scenario_gain=worst_gain,
                 robust_regret=float(payload["selected_robust_metrics"]["robust_regret"]),
                 promotion_status=promotion_status,

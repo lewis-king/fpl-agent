@@ -130,6 +130,105 @@ def _replace_configuration(root, choices, frontiers, state, rows, rules, events)
     )
 
 
+def with_first_lineup(root, lineup, state, rows, rules, events):
+    """`root` with another XI, bench order or armband in the decision Gameweek only."""
+    event = events[0]
+    selected = dict(root.event_squads).get(event, root.selected_player_ids)
+    grid = {
+        int(r["element"]): r for r in rows if int(r["event_number"]) == event
+    }
+    lineup = Lineup(
+        tuple(sorted(lineup.starters)), tuple(lineup.bench_order), lineup.captain,
+        lineup.vice_captain,
+    )
+    validate_lineup(
+        [{**grid[p], "element": p} for p in selected],
+        lineup.starters, lineup.bench_order, lineup.captain, lineup.vice_captain, rules,
+    )
+
+    def score(player):
+        return float(grid[player][root.score_field])
+
+    def terms(item):
+        points = sum(score(p) for p in item.starters) + score(item.captain)
+        return points, sum(score(p) for p in item.bench_order)
+
+    chip = _chip_events(root).get(event)
+
+    def uplift(item, bench):
+        if chip == ChipType.BENCH_BOOST:
+            return 0.92 * bench
+        if chip == ChipType.TRIPLE_CAPTAIN:
+            return score(item.captain)
+        return 0.0
+
+    old = root.lineups[0].lineup
+    old_points, old_bench = terms(old)
+    new_points, new_bench = terms(lineup)
+    delta = (new_points + 0.08 * new_bench + uplift(lineup, new_bench)) - (
+        old_points + 0.08 * old_bench + uplift(old, old_bench)
+    )
+    formation = "-".join(
+        str(sum(grid[p]["position"] == pos for p in lineup.starters))
+        for pos in ("DEF", "MID", "FWD")
+    )
+    bundle = replace(root.action, lineup=lineup)
+    return replace(
+        root,
+        action=bundle,
+        outcome=apply_action(state, bundle, rules),
+        lineups=(EventLineup(event, lineup, formation, new_points), *root.lineups[1:]),
+        gross_horizon_utility=root.gross_horizon_utility + delta,
+        decision_utility=root.decision_utility + delta,
+        chip_current_proxy_uplift=(
+            uplift(lineup, new_bench)
+            if bundle.chip in {ChipType.BENCH_BOOST, ChipType.TRIPLE_CAPTAIN}
+            else root.chip_current_proxy_uplift
+        ),
+    )
+
+
+def _published_ids(result):
+    ids = [result["selected_action_id"]]
+    if result["chip_strategy"].get("operational_recommendation") not in {None, "no_chip"}:
+        ids.append(result["chip_strategy"]["recommended_action_id"])
+    return list(dict.fromkeys(ids))
+
+
+def apply_league_tiebreak(
+    actions, metrics, totals, result, base_metrics, *, tiebreak, selector, state, rows, rules,
+    worlds, events,
+):
+    """Let the league tie-break adjust the published line-ups, if the decision stays the same.
+
+    The tie-break only moves between line-ups level on points, so the chosen
+    route and chip must not change; if they would, the adjustment is dropped.
+    """
+    index = {a.action_id: i for i, a in enumerate(actions)}
+    changed = list(actions)
+    evidence = {}
+    for action_id in _published_ids(result):
+        root = actions[index[action_id]]
+        squad = list(dict(root.event_squads).get(events[0], root.selected_player_ids))
+        lineup, evidence[action_id] = tiebreak(
+            squad, root.lineups[0].lineup, _chip_events(root).get(events[0])
+        )
+        if lineup is not None:
+            changed[index[action_id]] = with_first_lineup(root, lineup, state, rows, rules, events)
+    selected = evidence[result["selected_action_id"]]
+    audit = {"status": "kept", "summary": selected["summary"], "routes": evidence}
+    if all(row["status"] == "kept" for row in evidence.values()):
+        return actions, metrics, totals, result, base_metrics, audit
+    new_metrics, new_totals = score_configurations(changed, worlds, events=events)
+    new_result, new_base = selector(changed, new_metrics, new_totals)
+    if _published_ids(new_result) != _published_ids(result):
+        audit["status"] = "dropped_decision_would_change"
+        audit["summary"] = None
+        return actions, metrics, totals, result, base_metrics, audit
+    audit["status"] = "changed"
+    return changed, new_metrics, new_totals, new_result, new_base, audit
+
+
 def optimise_configurations(
     actions,
     state,
@@ -362,6 +461,7 @@ def select_validated_configurations(
     component_forecast_path,
     selection_seeds,
     progress=None,
+    league_tiebreak=None,
 ):
     """Production transaction: configure -> select -> freeze -> validate -> accept/fallback.
 
@@ -442,6 +542,21 @@ def select_validated_configurations(
             "Deeper lineup changes did not pass independent validation. The original "
             "configuration and selection were retained; no holdout winner was substituted."
         )
+    audit["league_tiebreak"] = {"status": "off", "summary": None}
+    if league_tiebreak is not None:
+        try:
+            actions, metrics, totals, result, base_metrics, audit["league_tiebreak"] = (
+                apply_league_tiebreak(
+                    actions, metrics, totals, result, base_metrics, tiebreak=league_tiebreak,
+                    selector=selector, state=state, rows=rows, rules=rules, worlds=worlds,
+                    events=events,
+                )
+            )
+        except Exception as error:  # noqa: BLE001 - the tie-break is extra; it never blocks a plan
+            audit["league_tiebreak"] = {
+                "status": "failed", "summary": None,
+                "detail": f"{type(error).__name__}: {error}"[:300],
+            }
     audit["published_configuration_sha256"] = configuration_identity(actions)
     if progress:
         progress("Simulation lineups: " + audit["status"])

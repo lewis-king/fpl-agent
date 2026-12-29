@@ -416,6 +416,7 @@ class WeeklyDecisionView(StrictModel):
     confidence_scenario: str | None = None
     objective_tradeoff: ObjectiveTradeoffView | None = None
     beat_roll_probability: float | None = None
+    league_check: str | None = None  # what the mini-league tie-break did, in a sentence
     worst_scenario_gain: float | None = None
     robust_regret: float | None = None
     promotion_status: str

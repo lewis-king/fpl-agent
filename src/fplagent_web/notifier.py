@@ -67,6 +67,7 @@ class Plan:
     why: str | None = None
     summary: tuple[str, ...] = ()  # the whole plan in a line or two, done or not
     captain_odds: str | None = None
+    league_check: str | None = None
     chip_weeks: str | None = None
     price_risk: bool = False
     next_price_change: datetime | None = None
@@ -306,6 +307,7 @@ def build_plan(
         why=why,
         summary=summary,
         captain_odds=captain_odds(captain),
+        league_check=weekly.league_check,
         chip_weeks=chip_weeks(weekly.chip_advice, event, recommended_chip),
         price_risk=bool(timing and timing.affordability_at_risk),
         next_price_change=next_change,
@@ -357,6 +359,7 @@ def render(plan: Plan, now: datetime, *, full: bool = False, opening: str | None
     context = [
         *((plan.captain_odds,) if plan.captain_odds else ()),
         *((plan.chip_weeks,) if plan.chip_weeks else ()),
+        *((plan.league_check,) if plan.league_check else ()),
         *(f"Coin flip: {flip}" for flip in plan.coin_flips),
     ]
     if context and (full or level >= TODAY):

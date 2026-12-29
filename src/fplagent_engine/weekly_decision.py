@@ -1541,6 +1541,16 @@ def run_weekly_decision(
             **strategy_kwargs,
         )
 
+    from .league_tiebreak import build_league_tiebreak
+
+    try:
+        league_tiebreak, league_status = build_league_tiebreak(
+            research_worlds["residual"], events=events
+        )
+    except Exception as error:  # noqa: BLE001 - league data is extra; it never blocks a plan
+        league_tiebreak, league_status = None, {
+            "status": "failed", "detail": f"{type(error).__name__}: {error}"[:300],
+        }
     (all_actions, all_scenario_metrics, scenario_totals, result,
      scenario_metrics, configuration_audit) = select_validated_configurations(
         all_actions, state, rows, rules, research_worlds, scenario_weights,
@@ -1548,7 +1558,9 @@ def run_weekly_decision(
         component_forecast_path=component_forecast_path,
         selection_seeds=(diagnostics["residual_seed"], diagnostics["component_seed"]),
         progress=progress,
+        league_tiebreak=league_tiebreak,
     )
+    configuration_audit["league_tiebreak"]["inputs"] = league_status
     actions = all_actions[:n_ordinary]
     chip_actions = all_actions[n_ordinary:n_ordinary + n_team]
     squad_chip_actions = all_actions[n_ordinary + n_team:]
