@@ -899,15 +899,24 @@ def _tool_scenario(
         state = _manager_result(context, squad, group_index)
         owned_ids = {item.player_id for item in squad.players}
         owned = [item for item in squad.players if item.player_id in context.forecasts_by_player]
-        outgoing = owned[(group_index + variant) % len(owned)]
-        out_fact = context.players_by_id[outgoing.player_id]
-        candidates = [
-            item
-            for item in forecast_players
-            if item.position == out_fact.position
-            and item.player_id not in owned_ids
-            and item.price <= out_fact.price + float(state["bank"])
-        ]
+        # The cheapest player in a position can have no affordable replacement once
+        # prices move, so take the next owned player that does have one.
+        for offset in range(len(owned)):
+            outgoing = owned[(group_index + variant + offset) % len(owned)]
+            out_fact = context.players_by_id[outgoing.player_id]
+            candidates = [
+                item
+                for item in forecast_players
+                if item.position == out_fact.position
+                and item.player_id not in owned_ids
+                and item.price <= out_fact.price + float(state["bank"])
+            ]
+            if candidates:
+                break
+        else:
+            raise ValueError(
+                f"no affordable transfer exists for synthetic manager {manager_id}"
+            )
         incoming = candidates[(group_index * 5 + variant) % len(candidates)]
         horizon = 3 + variant % 3
         out_total = sum(

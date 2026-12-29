@@ -17,13 +17,15 @@ from fplagent_web.workspace import WorkspaceBuilder
 
 
 @pytest.fixture(autouse=True)
-def stable_workspace_view_clock(tmp_path, monkeypatch):
+def stable_workspace_view_clock(request, tmp_path, monkeypatch):
     """View tests must not change as live receipts/calendar advance each day.
 
     This is a presentation fixture, not point-in-time forecast validation. Keep
     the squad shape but freeze its display timestamp and the GW1 live flag.
     Explicit test inputs still take precedence; production files are untouched.
     """
+    if "gw1_workspace" in request.fixturenames:
+        return  # that fixture already serves frozen files and a frozen clock
     snapshot = tmp_path / "view-fixture.json"
     payload = json.loads(DEFAULT_DECISION.read_text())
     payload["created_at"] = "2026-08-21T10:00:00+00:00"
@@ -439,7 +441,7 @@ def test_workspace_hides_weekly_action_when_deadline_evidence_is_blocked(
     assert workspace.decision.recommended_squad.source != "weekly_decision"
 
 
-def test_workspace_api_is_available(tmp_path: Path) -> None:
+def test_workspace_api_is_available(tmp_path: Path, gw1_workspace) -> None:
     builder = WorkspaceBuilder(
         active_decision_path=tmp_path / "missing-active.json",
         profile_path=tmp_path / "profile.json",

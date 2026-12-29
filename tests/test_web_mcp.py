@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from fplagent_data.manager_snapshots import archive_manager_snapshot
 from fplagent_engine.manager_state_store import derive_latest_manager_state
+from fplagent_engine.rules import SquadRules
 from fplagent_llm.runtime_tools import DEFAULT_DECISION
 from fplagent_web.app import create_app
 from fplagent_web.preseason import PreseasonSquadService
@@ -56,8 +57,8 @@ class FakeMcpGateway:
         raise AssertionError(f"unexpected tool: {name}")
 
 
-def _snapshot() -> dict[str, Any]:
-    published = json.loads(DEFAULT_DECISION.read_text(encoding="utf-8"))
+def _snapshot(decision_path: Path = DEFAULT_DECISION) -> dict[str, Any]:
+    published = json.loads(decision_path.read_text(encoding="utf-8"))
     squad = published["decision"]["squad"]
     rows = squad["starters"] + squad["bench"]
     return {
@@ -84,12 +85,15 @@ def _snapshot() -> dict[str, Any]:
     }
 
 
-def test_local_mcp_login_and_sync_adopt_authenticated_squad(tmp_path: Path) -> None:
+def test_local_mcp_login_and_sync_adopt_authenticated_squad(
+    tmp_path: Path,
+    gw1_workspace,
+) -> None:
     active_path = tmp_path / "active.json"
     profile_path = tmp_path / "profile.json"
     preseason = PreseasonSquadService(active_decision_path=active_path)
     profile = ManagerProfileStore(profile_path)
-    gateway = FakeMcpGateway(_snapshot())
+    gateway = FakeMcpGateway(_snapshot(gw1_workspace.decision))
     workspace = WorkspaceBuilder(
         active_decision_path=active_path,
         profile_path=profile_path,
@@ -112,6 +116,19 @@ def test_local_mcp_login_and_sync_adopt_authenticated_squad(tmp_path: Path) -> N
                 snapshot_manifest_root=tmp_path / "manifests",
                 state_root=tmp_path / "manager-states",
                 state_manifest_root=tmp_path / "state-manifests",
+                forecast_path=gw1_workspace.forecasts,
+                rules=SquadRules(
+                    budget=1000,
+                    squad_size=15,
+                    starting_size=11,
+                    club_limit=3,
+                    squad_positions={"GK": 2, "DEF": 5, "MID": 5, "FWD": 3},
+                    minimum_starters={"GK": 1, "DEF": 3, "MID": 2, "FWD": 1},
+                    maximum_starters={"GK": 1, "DEF": 5, "MID": 5, "FWD": 3},
+                    max_free_transfers=5,
+                    scoring={},
+                ),
+                database_path=gw1_workspace.database,
             ),
             actionable_event_resolver=lambda: 1,
         )

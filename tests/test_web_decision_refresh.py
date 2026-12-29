@@ -563,6 +563,7 @@ class FakeRefreshCoordinator:
 
 def test_workspace_get_is_fast_read_only_and_refresh_has_explicit_start_contract(
     tmp_path: Path,
+    gw1_workspace,
 ) -> None:
     refresh = FakeRefreshCoordinator()
     profile = ManagerProfileStore(tmp_path / "profile.json")
@@ -584,9 +585,10 @@ def test_workspace_get_is_fast_read_only_and_refresh_has_explicit_start_contract
     status = client.get("/api/v1/workspace/refresh")
 
     assert workspace.status_code == 200
-    # This contract test uses the local workspace calendar, which advances during
-    # the season. Verify request wiring against the returned phase, not a GW1 date.
+    # The frozen calendar sits before the GW1 deadline. The request must still be
+    # wired from the phase the workspace returned, so check it against that.
     phase = workspace.json()["phase"]
+    assert phase["phase"] == "preseason"
     assert refresh.requests == [
         {
             "mode": "gw1" if phase["phase"] == "preseason" else "weekly",

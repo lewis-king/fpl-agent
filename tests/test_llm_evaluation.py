@@ -5,11 +5,10 @@ import json
 from fplagent_llm.benchmarks import load_screenshot_benchmark
 from fplagent_llm.cli import main
 from fplagent_llm.evaluation import score_screenshot_extraction
-from fplagent_llm.paths import BENCHMARKS, ROOT
-from fplagent_llm.screenshot_import import load_current_catalog
+from fplagent_llm.paths import BENCHMARKS
 
 
-def test_expected_visible_extraction_scores_exactly() -> None:
+def test_expected_visible_extraction_scores_exactly(gw1_catalog) -> None:
     case = load_screenshot_benchmark(BENCHMARKS / "screenshotbench_v1.jsonl")[0]
     extraction = {
         "season": case.expected.season,
@@ -34,7 +33,7 @@ def test_expected_visible_extraction_scores_exactly() -> None:
     result = score_screenshot_extraction(
         extraction,
         case,
-        load_current_catalog(ROOT / "data" / "fpl_history.duckdb"),
+        gw1_catalog,
     )
     assert result["core_team_exact"] is True
     assert result["team_valid"] is True
@@ -42,19 +41,19 @@ def test_expected_visible_extraction_scores_exactly() -> None:
     assert result["chip_accuracy"] == 1.0
 
 
-def test_malformed_player_row_is_counted_not_trusted() -> None:
+def test_malformed_player_row_is_counted_not_trusted(gw1_catalog) -> None:
     case = load_screenshot_benchmark(BENCHMARKS / "screenshotbench_v1.jsonl")[0]
     result = score_screenshot_extraction(
         {"players": [{"source_text": "Watkins", "squad_role": "reserve"}]},
         case,
-        load_current_catalog(ROOT / "data" / "fpl_history.duckdb"),
+        gw1_catalog,
     )
     assert result["parsed_player_rows"] == 0
     assert result["team_valid"] is False
     assert result["parse_issues"] == ["invalid player row 1"]
 
 
-def test_complete_roster_normalizes_model_formation_from_resolved_positions() -> None:
+def test_complete_roster_normalizes_model_formation_from_resolved_positions(gw1_catalog) -> None:
     case = load_screenshot_benchmark(BENCHMARKS / "screenshotbench_v1.jsonl")[0]
     extraction = {
         "formation": "3-5-2",
@@ -75,7 +74,7 @@ def test_complete_roster_normalizes_model_formation_from_resolved_positions() ->
     result = score_screenshot_extraction(
         extraction,
         case,
-        load_current_catalog(ROOT / "data/fpl_history.duckdb"),
+        gw1_catalog,
     )
 
     assert result["formation_exact"] is False
@@ -87,7 +86,7 @@ def test_complete_roster_normalizes_model_formation_from_resolved_positions() ->
 
 
 def test_score_command_accepts_wrapped_model_output(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, gw1_database
 ) -> None:
     path = tmp_path / "output.json"
     path.write_text(json.dumps({"extraction": {"players": []}}), encoding="utf-8")
@@ -100,6 +99,8 @@ def test_score_command_accepts_wrapped_model_output(
             str(path),
             "--case-id",
             "fpl-team-001",
+            "--database",
+            str(gw1_database),
         ],
     )
     main()
@@ -109,7 +110,7 @@ def test_score_command_accepts_wrapped_model_output(
 
 
 def test_synthetic_score_command_accepts_generated_truth(
-    tmp_path, monkeypatch, capsys
+    tmp_path, monkeypatch, capsys, gw1_database
 ) -> None:
     case = load_screenshot_benchmark(BENCHMARKS / "screenshotbench_v1.jsonl")[0]
     extraction = {
@@ -151,6 +152,8 @@ def test_synthetic_score_command_accepts_generated_truth(
             str(extraction_path),
             "--truth",
             str(truth_path),
+            "--database",
+            str(gw1_database),
         ],
     )
     main()

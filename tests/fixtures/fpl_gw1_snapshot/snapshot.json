@@ -1,0 +1,12 @@
+{
+  "season": "2026-27",
+  "snapshot_at": "2026-08-19T15:28:23.928392+00:00",
+  "rules": {
+    "total_players": 6226312,
+    "squad_size": 15,
+    "starting_size": 11,
+    "club_player_limit": 3,
+    "budget_tenths": 1000,
+    "max_bankable_free_transfers": 5
+  }
+}

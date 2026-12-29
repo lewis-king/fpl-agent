@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import duckdb
 import pytest
 
 from fplagent_web.models import DeadlineScheduleView, WorkspaceRefreshView, WorkspaceView
@@ -248,3 +254,131 @@ def views():
         cadence_label="2-hour cadence",
     )
     return workspace, refresh, schedule
+
+
+# --- Frozen FPL data -------------------------------------------------------
+#
+# `data/` is git-ignored and changes every Gameweek, so a test that reads it
+# passes or fails with the calendar. These fixtures serve a small point-in-time
+# copy instead: the official FPL snapshot observed at 2026-08-19 15:28 UTC, which
+# is the one the published 2026-27 GW1 forecast was built from (public catalogue
+# data only), plus the published GW1 decision with the GW1 forecast rows of its
+# fifteen players.
+
+FIXTURES = Path(__file__).parent / "fixtures"
+GW1_SNAPSHOT = FIXTURES / "fpl_gw1_snapshot"
+GW1_PUBLISHED = FIXTURES / "web_gw1"
+GW1_NOW = datetime(2026, 8, 21, 17, tzinfo=UTC)  # after the decision, before the deadline
+
+_SNAPSHOT_TABLES = {
+    "players": {
+        "known_name": "VARCHAR",
+        "status": "VARCHAR",
+        "selected_by_percent": "VARCHAR",
+    },
+    "teams": {},
+    "positions": {},
+    "events": {"deadline_time": "VARCHAR"},
+    "fixtures": {"kickoff_time": "VARCHAR"},
+}
+
+
+def build_gw1_database(path: Path) -> Path:
+    """Write the frozen snapshot as the `fpl_current_*` tables the app reads."""
+    meta = json.loads((GW1_SNAPSHOT / "snapshot.json").read_text(encoding="utf-8"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = duckdb.connect(str(path))
+    try:
+        for table, types in _SNAPSHOT_TABLES.items():
+            overrides = ", ".join(f"'{column}': '{kind}'" for column, kind in types.items())
+            options = f", types = {{{overrides}}}" if overrides else ""
+            connection.execute(
+                f"""
+                CREATE TABLE fpl_current_{table} AS
+                SELECT ? AS season, ? AS snapshot_at, *
+                FROM read_csv(?, header = true{options})
+                """,
+                [meta["season"], meta["snapshot_at"], str(GW1_SNAPSHOT / f"{table}.csv")],
+            )
+        rules = meta["rules"]
+        columns = ", ".join(rules)
+        connection.execute(
+            f"""
+            CREATE TABLE fpl_current_rules AS
+            SELECT ? AS season, ? AS snapshot_at, {columns}
+            FROM (SELECT {", ".join(f"CAST(? AS BIGINT) AS {name}" for name in rules)})
+            """,
+            [meta["season"], meta["snapshot_at"], *rules.values()],
+        )
+    finally:
+        connection.close()
+    return path
+
+
+@pytest.fixture(scope="session")
+def gw1_database(tmp_path_factory) -> Path:
+    """A DuckDB holding the frozen pre-GW1 catalogue, calendar, fixtures and rules."""
+    return build_gw1_database(tmp_path_factory.mktemp("gw1-snapshot") / "fpl_history.duckdb")
+
+
+@pytest.fixture(scope="session")
+def gw1_catalog(gw1_database):
+    """The player catalogue as it stood before the GW1 deadline."""
+    from fplagent_llm.screenshot_import import load_current_catalog
+
+    return load_current_catalog(gw1_database)
+
+
+@pytest.fixture
+def gw1_workspace(gw1_database, tmp_path, monkeypatch) -> SimpleNamespace:
+    """Point the web workspace at the frozen GW1 files and stop its clock before the deadline.
+
+    Explicit arguments in a test still win. Nothing under `data/` is read: the
+    weekly receipts and manifests default to absent, as they were in preseason.
+    """
+    from fplagent_web import preseason
+    from fplagent_web.preseason import PreseasonSquadService
+    from fplagent_web.workspace import WorkspaceBuilder
+
+    files = SimpleNamespace(
+        decision=GW1_PUBLISHED / "decision.json",
+        forecasts=GW1_PUBLISHED / "forecasts.parquet",
+        components=GW1_PUBLISHED / "components.parquet",
+        database=gw1_database,
+        now=GW1_NOW,
+    )
+    absent = tmp_path / "absent"
+    builder_init = WorkspaceBuilder.__init__
+    builder_build = WorkspaceBuilder.build
+    service_init = PreseasonSquadService.__init__
+
+    def init_builder(builder, **kwargs):
+        kwargs.setdefault("decision_path", files.decision)
+        kwargs.setdefault("forecast_path", files.forecasts)
+        kwargs.setdefault("component_path", files.components)
+        kwargs.setdefault("database_path", files.database)
+        kwargs.setdefault("active_decision_path", absent / "active-decision.json")
+        kwargs.setdefault("profile_path", absent / "profile.json")
+        kwargs.setdefault("deadline_status_path", None)
+        kwargs.setdefault("weekly_decision_path", None)
+        kwargs.setdefault("availability_watch_path", None)
+        kwargs.setdefault("deadline_pack_path", None)
+        kwargs.setdefault("deadline_pipeline_path", absent / "pipeline-receipt.json")
+        builder_init(builder, **kwargs)
+
+    def build(builder, *, now=None):
+        return builder_build(builder, now=now or files.now)
+
+    def init_service(service, **kwargs):
+        kwargs.setdefault("published_decision_path", files.decision)
+        kwargs.setdefault("active_decision_path", absent / "active-decision.json")
+        kwargs.setdefault("database_path", files.database)
+        kwargs.setdefault("forecast_path", files.forecasts)
+        service_init(service, **kwargs)
+
+    monkeypatch.setattr(WorkspaceBuilder, "__init__", init_builder)
+    monkeypatch.setattr(WorkspaceBuilder, "build", build)
+    monkeypatch.setattr(PreseasonSquadService, "__init__", init_service)
+    # A squad adopted during the test is stamped with the same frozen time.
+    monkeypatch.setattr(preseason, "_utc_now", lambda: files.now.isoformat())
+    return files

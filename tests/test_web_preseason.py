@@ -73,9 +73,9 @@ def test_explicit_low_role_lock_is_retained_but_never_silently_endorsed(
     assert any(item.code == "role_integrity_risk" for item in critique.concerns)
 
 
-def test_confirmed_upload_becomes_the_active_workspace(tmp_path: Path) -> None:
+def test_confirmed_upload_becomes_the_active_workspace(tmp_path: Path, gw1_workspace) -> None:
     service = _service(tmp_path)
-    published = json.loads(DEFAULT_DECISION.read_text(encoding="utf-8"))
+    published = json.loads(gw1_workspace.decision.read_text(encoding="utf-8"))
     squad = published["decision"]["squad"]
     lineup = published["decision"]["candidate"]["lineups"]["1"]
     players = [
@@ -154,9 +154,10 @@ def test_mcp_candidate_identity_changes_with_squad_not_observation_time(
 
 def test_workspace_distinguishes_current_armband_from_model_recommendation(
     tmp_path: Path,
+    gw1_workspace,
 ) -> None:
     service = _service(tmp_path)
-    published = json.loads(DEFAULT_DECISION.read_text(encoding="utf-8"))
+    published = json.loads(gw1_workspace.decision.read_text(encoding="utf-8"))
     squad = published["decision"]["squad"]
     recommended_captain = next(player for player in squad["starters"] if player["captain"])
     current_captain = next(

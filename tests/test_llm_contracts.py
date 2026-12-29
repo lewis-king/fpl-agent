@@ -9,18 +9,13 @@ from fplagent_llm.benchmarks import (
     load_text_benchmark,
 )
 from fplagent_llm.contracts import ImportedPlayer, validate_resolved_team
-from fplagent_llm.paths import BENCHMARKS, ROOT
+from fplagent_llm.paths import BENCHMARKS
 from fplagent_llm.screenshot_import import (
-    load_current_catalog,
     normalize_player_name,
     resolve_player,
     resolve_proposal,
 )
 from fplagent_llm.tool_contracts import TOOL_CONTRACTS, openai_tools
-
-
-def _catalog():
-    return load_current_catalog(ROOT / "data" / "fpl_history.duckdb")
 
 
 def test_tool_contracts_are_unique_and_openai_serializable() -> None:
@@ -55,11 +50,13 @@ def test_app_chat_benchmark_prioritises_direct_conversation() -> None:
     assert any("system" in case.prompt.casefold() for case in cases)
 
 
-def test_first_screenshot_fixture_matches_the_current_catalog() -> None:
+def test_first_screenshot_fixture_matches_the_current_catalog(gw1_catalog) -> None:
+    # "Current" is the catalogue the screenshot was taken against, before the GW1
+    # deadline. Players leave the game during a season, so today's would drift.
     case = load_screenshot_benchmark(
         BENCHMARKS / "screenshotbench_v1.jsonl"
     )[0]
-    catalog = {player.player_id: player for player in _catalog()}
+    catalog = {player.player_id: player for player in gw1_catalog}
     result = validate_resolved_team(case.expected, catalog)
     assert result.valid, result.issues
     assert result.inferred_formation == "5-3-2"
@@ -90,8 +87,8 @@ def test_user_supplied_screenshot_checksum_is_locked() -> None:
     assert available, detail
 
 
-def test_truncated_screenshot_names_resolve_without_guessing_ids() -> None:
-    catalog = _catalog()
+def test_truncated_screenshot_names_resolve_without_guessing_ids(gw1_catalog) -> None:
+    catalog = gw1_catalog
     donnarumma, keeper_score = resolve_player("Donnarum...", catalog, "GK")
     calvert_lewin, forward_score = resolve_player("Calvert-Le...", catalog, "FWD")
     assert donnarumma is not None and donnarumma.player_id == 384
@@ -105,7 +102,7 @@ def test_visible_fixture_suffix_is_not_treated_as_part_of_the_player_name() -> N
     assert normalize_player_name("Calvert-\nLewin\nNFO (A)") == "calvertlewin"
 
 
-def test_unresolved_visual_proposal_can_be_resolved_then_validated() -> None:
+def test_unresolved_visual_proposal_can_be_resolved_then_validated(gw1_catalog) -> None:
     case = load_screenshot_benchmark(
         BENCHMARKS / "screenshotbench_v1.jsonl"
     )[0]
@@ -117,13 +114,13 @@ def test_unresolved_visual_proposal_can_be_resolved_then_validated() -> None:
         players=unresolved_players,
         unresolved=tuple(player.source_text for player in unresolved_players),
     )
-    resolved = resolve_proposal(unresolved, _catalog())
-    catalog = {player.player_id: player for player in _catalog()}
+    resolved = resolve_proposal(unresolved, gw1_catalog)
+    catalog = {player.player_id: player for player in gw1_catalog}
     result = validate_resolved_team(resolved, catalog)
     assert result.valid, result.issues
 
 
-def test_invalid_screenshot_team_never_passes_validation() -> None:
+def test_invalid_screenshot_team_never_passes_validation(gw1_catalog) -> None:
     case = load_screenshot_benchmark(
         BENCHMARKS / "screenshotbench_v1.jsonl"
     )[0]
@@ -137,7 +134,7 @@ def test_invalid_screenshot_team_never_passes_validation() -> None:
         confidence=0.2,
     )
     broken = replace(case.expected, players=tuple(broken_players), unresolved=("Unknown",))
-    catalog = {player.player_id: player for player in _catalog()}
+    catalog = {player.player_id: player for player in gw1_catalog}
     result = validate_resolved_team(broken, catalog)
     assert not result.valid
     assert any("unresolved" in issue for issue in result.issues)
