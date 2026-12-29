@@ -421,6 +421,9 @@ scores.
 ## Research reports
 
 - [League odds: checked against real mini-leagues, and what risk is worth](reports/league-odds.md)
+- [Do predicted line-ups go stale? The test behind the five-day limit](reports/lineup-freshness.md)
+- [Does the forecast underrate the most expensive players?](reports/premium-forecast-bias.md)
+- [Is the chip waiting margin right?](reports/chip-margin.md)
 - [Canonical algorithm technical whitepaper — standalone, email-ready HTML](reports/fplagent-algorithm-technical-whitepaper-standalone.html)
 - [Canonical algorithm technical whitepaper — Markdown](reports/fplagent-algorithm-technical-whitepaper.md)
 - [Interactive GW1 model story — standalone, email-ready HTML](reports/gw1-model-story-standalone.html)

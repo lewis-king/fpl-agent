@@ -47,16 +47,25 @@ def test_old_or_unidentified_fixture_is_not_attached_to_next_event(fixture):
     assert context["sources"]["fantasy_football_scout"]["decision_eligible"] is False
 
 
-@pytest.mark.parametrize("date", ["", "Fri 21st Aug", "Thu 1st Jan", "Fri 20th Aug"])
+@pytest.mark.parametrize("date", ["", "Fri 21st Aug", "Thu 1st Jan", "Fri 20th Aug", "Fri 14th Aug"])
 def test_bad_stale_future_or_wrong_weekday_dates_do_not_vote(date):
     rows, _ = _normalise(_page(date=date))
     assert not any(r["decision_eligible"] for r in rows)
 
 
-def test_day_precision_is_not_fabricated_as_a_recent_timestamp():
-    rows, _ = _normalise(_page(), observed="2026-08-21T12:00:00+00:00")
+def test_a_date_with_no_time_counts_from_the_start_of_its_day():
+    rows, _ = _normalise(_page(date="Sun 16th Aug"), observed="2026-08-20T22:00:00+00:00")
+    assert rows[0]["source_updated_at"] == "2026-08-15T23:00:00+00:00"
+    assert rows[0]["decision_eligible"]
+    rows, _ = _normalise(_page(date="Sun 16th Aug"), observed="2026-08-21T00:00:00+00:00")
     assert rows[0]["source_freshness"] == "team_date_stale_or_imprecise"
     assert not rows[0]["decision_eligible"]
+
+
+def test_yesterdays_lineup_still_votes_on_deadline_day():
+    rows, _ = _normalise(_page(), observed="2026-08-21T12:00:00+00:00")
+    assert rows[0]["source_freshness"] == "team_date_current"
+    assert all(r["decision_eligible"] for r in rows)
 
 
 def test_twelve_names_are_not_silently_truncated_into_a_complete_xi():

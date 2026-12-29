@@ -211,7 +211,7 @@ def test_two_current_independent_sources_form_consensus() -> None:
     ]
 
 
-def test_source_freshness_tightens_as_deadline_approaches() -> None:
+def test_a_lineup_counts_for_five_days_at_any_distance_from_the_deadline() -> None:
     early, _ = normalize_source_lineups(
         [_source("fantasy_football_scout", updated="2026-08-13T12:00:00+00:00")],
         players=_players(),
@@ -221,8 +221,17 @@ def test_source_freshness_tightens_as_deadline_approaches() -> None:
         observed_at="2026-08-17T12:00:00+00:00",
         event=1,
     )
-    deadline, context = normalize_source_lineups(
+    deadline_day, context = normalize_source_lineups(
         [_source("fantasy_football_scout", updated="2026-08-18T12:00:00+00:00")],
+        players=_players(),
+        teams=_teams(),
+        fixtures=_fixtures(),
+        events=_events(),
+        observed_at="2026-08-20T18:00:00+00:00",
+        event=1,
+    )
+    too_old, _ = normalize_source_lineups(
+        [_source("fantasy_football_scout", updated="2026-08-15T12:00:00+00:00")],
         players=_players(),
         teams=_teams(),
         fixtures=_fixtures(),
@@ -232,13 +241,14 @@ def test_source_freshness_tightens_as_deadline_approaches() -> None:
     )
 
     assert all(row["decision_eligible"] for row in early)
-    assert all(not row["decision_eligible"] for row in deadline)
-    assert context["sources"]["fantasy_football_scout"]["maximum_source_age_seconds"] == 18 * 3600
+    assert all(row["decision_eligible"] for row in deadline_day)
+    assert all(not row["decision_eligible"] for row in too_old)
+    assert context["sources"]["fantasy_football_scout"]["maximum_source_age_seconds"] == 5 * 86400
 
 
 def test_unchanged_observation_only_content_expires() -> None:
     source = _source("rotowire")
-    source["content_first_observed_at"] = "2026-08-17T12:00:00+00:00"
+    source["content_first_observed_at"] = "2026-08-15T11:00:00+00:00"
     observations, context = normalize_source_lineups(
         [source],
         players=_players(),

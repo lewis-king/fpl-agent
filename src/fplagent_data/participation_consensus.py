@@ -29,9 +29,12 @@ SOURCE_URLS = {
     "fantasy_football_scout": FFSCOUT_URL,
     "rotowire": ROTOWIRE_URL,
 }
-EARLY_SOURCE_MAX_AGE = timedelta(days=5)
-MIDWEEK_SOURCE_MAX_AGE = timedelta(days=2)
-DEADLINE_SOURCE_MAX_AGE = timedelta(hours=18)
+# A predicted line-up for the right fixture counts for five days. Until 29 Dec
+# 2026 the limit tightened to 18 hours on deadline day, which dropped most of
+# Scout's line-ups (it prints a date with no time). On 17 Gameweeks the dropped
+# line-ups were as accurate as fresh ones and counting them predicted starters
+# better (scripts/research_lineup_freshness.py, reports/lineup-freshness.md).
+SOURCE_MAX_AGE = timedelta(days=5)
 
 FPL_DIR = PROCESSED / "fpl" / SEASON / "preseason"
 PLAYERS = FPL_DIR / "players.parquet"
@@ -280,14 +283,9 @@ def _source_code(value: str) -> str:
 
 
 def source_max_age(*, observed: datetime, deadline: datetime) -> timedelta:
-    """Tighten lineup-source freshness as actionable decision time approaches."""
+    """Oldest line-up that still counts; the same at any distance from the deadline."""
 
-    remaining = deadline - observed
-    if remaining <= timedelta(hours=24):
-        return DEADLINE_SOURCE_MAX_AGE
-    if remaining <= timedelta(hours=72):
-        return MIDWEEK_SOURCE_MAX_AGE
-    return EARLY_SOURCE_MAX_AGE
+    return SOURCE_MAX_AGE
 
 
 def normalize_source_lineups(
